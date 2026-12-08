@@ -10,14 +10,14 @@ Feature 1 (tip-outs, [HANDOFF-tipouts.md](HANDOFF-tipouts.md)) isn't committed e
   - **Sales**: the shift's total sales, for tip %.
   - **Covers**: how many guests you served.
   - The tip-out rule can now be **"A % of my sales"** as well as "A % of my tips".
-- **Add entry:** Sales and Covers boxes (covers are whole numbers). A line under them as you type, for example "Tip % 15.0% (12.0% kept) · $7.50 tips per cover".
+- **Add entry:** Sales and Covers boxes (covers are whole numbers). A line under them as you type, for example "Tip % 15.0% · $7.50 tips per cover", and the tip-out line reads "You keep $144.00 of $180.00 in tips (80%) after tipping out $36.00".
 - **Math (`shared/restaurantNumbers.ts`):**
-  - Tip % = tips made (card + reported cash) ÷ sales. "% kept" uses what you kept after tip-outs.
+  - Tip % = tips made (card + reported cash) ÷ sales. Share kept = tips kept ÷ tips made ($144 of $180 = 80%); it needs no sales. (Changed after the commit, 2026-12-07: it replaced a "% kept" = kept tips ÷ sales.)
   - Tips per cover = tips made ÷ covers; sales per cover = sales ÷ covers.
   - Over many shifts: all tips ÷ all sales, so a big night weighs more than a slow one.
   - A shift with no sales or covers entered is left out, never counted as 0.
   - None of it changes pay, totals or taxes.
-- **Entries grid:** Sales, Covers and Tip % columns with totals, and a "Tip performance" line under the table (Tip %, % kept, tips per cover, sales per cover).
+- **Entries grid:** Sales, Covers and Tip % columns with totals, and a "Tip performance" line under the table (Tip %, "Tips kept $X of $Y (N%)" when there are tip-outs, tips per cover, sales per cover).
 - **Voice:** "sold 1,200, 8 covers, 180 in card tips" fills Sales, Covers and Card tips. "Made 270" still asks where it goes. Sales or covers said when those boxes are off are dropped, never asked about as money.
 - **Also changed:** every money cell in the entries grid now has thousands commas ("$1,000.00", not "$1000.00"), matching the totals row.
 
@@ -27,7 +27,7 @@ Feature 1 (tip-outs, [HANDOFF-tipouts.md](HANDOFF-tipouts.md)) isn't committed e
 - The app and server code both compile cleanly.
 - Browser preview and iPhone 17 simulator (Safari, a temporary page, deleted since):
   - Grid: Dec 4 20.0%, Dec 5 10.0%, Dec 6 "--"; totals $2,000.00 sales, 20 covers, 15.0%; line "Tip % 15.0% · 13.5% kept · Tips per cover $10.00 · Sales per cover $50.00".
-  - Form: $180 tips, $1,200 sales, 24 covers, 3% of sales rule → tipped out $36.00, "Tip % 15.0% (12.0% kept) · $7.50 tips per cover", "You keep $144.00".
+  - Form: $180 tips, $1,200 sales, 24 covers, 3% of sales rule → tipped out $36.00, "Tip % 15.0% · $7.50 tips per cover", and the tip-out line reads "You keep $144.00 of $180.00 in tips (80%) after tipping out $36.00", "You keep $144.00".
   - Settings: the Sales/Covers switches and "A % of my sales" rule.
 
 ## Not checked

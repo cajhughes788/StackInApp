@@ -20,7 +20,7 @@ import { EntryFormVisibility, resolveEntryFormVisibility, } from "@shared/entryV
 import { getCurrentEntryPeriod } from "@shared/payPeriods";
 import { isProcessingFeeTrackingOn } from "@shared/processingFees";
 import { keptTipsFrom, suggestTipOut } from "@shared/tipOuts";
-import { getShiftRestaurantNumbers } from "@shared/restaurantNumbers";
+import { getShiftRestaurantNumbers, keptShare } from "@shared/restaurantNumbers";
 import { useEntriesStore } from "@/lib/stores/useEntriesStore";
 import { useSettingsStore } from "@/lib/stores/useSettingsStore";
 import * as entriesService from "@/lib/domain/entriesService";
@@ -312,7 +312,9 @@ export default function EntryForm() {
         const tipIn = visibility.showTipIn ? parseMoney(form.tipIn) : 0;
         if (!(tipOut > 0) && !(tipIn > 0))
             return null;
-        return { tipOut, tipIn, kept: keptTipsFrom({ tips: form.tips, reportedCash: form.reportedCash, tipOut, tipIn }) };
+        const made = parseMoney(form.tips) + parseMoney(form.reportedCash);
+        const kept = keptTipsFrom({ tips: form.tips, reportedCash: form.reportedCash, tipOut, tipIn });
+        return { tipOut, tipIn, made, kept, share: keptShare(made, kept) };
     })();
     // Tip % and per-cover for this shift, as it would save (shared/restaurantNumbers.ts).
     const shiftNumbers = (() => {
@@ -1541,7 +1543,6 @@ export default function EntryForm() {
           {shiftNumbers && (<p className="px-4 text-right text-xs text-muted-foreground">
               {shiftNumbers.tipPercent != null && (<>
                   Tip % <span className="font-medium text-foreground tabular-nums">{shiftNumbers.tipPercent.toFixed(1)}%</span>
-                  {shiftNumbers.keptTipPercent != null && shiftNumbers.keptTipPercent !== shiftNumbers.tipPercent && <> ({shiftNumbers.keptTipPercent.toFixed(1)}% kept)</>}
                 </>)}
               {shiftNumbers.tipPercent != null && shiftNumbers.tipsPerCover != null && " · "}
               {shiftNumbers.tipsPerCover != null && (<>
@@ -1550,7 +1551,8 @@ export default function EntryForm() {
             </p>)}
 
           {keptTipsNote && (<p className="px-4 text-right text-xs text-muted-foreground">
-              You keep <span className="font-medium text-foreground tabular-nums">{formatCurrency(keptTipsNote.kept)}</span> in tips
+              You keep <span className="font-medium text-foreground tabular-nums">{formatCurrency(keptTipsNote.kept)}</span>
+              {keptTipsNote.share != null ? <> of <span className="font-medium text-foreground tabular-nums">{formatCurrency(keptTipsNote.made)}</span> in tips (<span className="font-medium text-foreground tabular-nums">{keptTipsNote.share}%</span>)</> : " in tips"}
               {keptTipsNote.tipOut > 0 && <> after tipping out {formatCurrency(keptTipsNote.tipOut)}</>}
               {keptTipsNote.tipIn > 0 && <>{keptTipsNote.tipOut > 0 ? " and getting " : " with "}{formatCurrency(keptTipsNote.tipIn)} from others</>}
             </p>)}

@@ -3,8 +3,8 @@
 // Restaurant numbers for W-2 shifts: sales, tip %, covers.
 //
 //   tip %          = tips made ÷ sales × 100   (card + reported cash tips)
-//   tip % kept     = tips kept ÷ sales × 100   (after tip-outs, plus tips
-//                    from others: shared/tipOuts.ts)
+//   share kept     = tips kept ÷ tips made × 100   (after tip-outs, plus tips
+//                    from others: shared/tipOuts.ts; needs no sales)
 //   tips per cover = tips made ÷ covers
 //   sales per cover = sales ÷ covers
 //
@@ -67,8 +67,6 @@ export type ShiftRestaurantNumbers = {
   covers: number | null
   /** Tips made ÷ sales, as a percent with one decimal. */
   tipPercent: number | null
-  /** Tips kept ÷ sales; only differs from tipPercent with tip-outs / tips from others. */
-  keptTipPercent: number | null
   tipsPerCover: number | null
   salesPerCover: number | null
 }
@@ -78,12 +76,10 @@ export function getShiftRestaurantNumbers(entry: AnyEntry): ShiftRestaurantNumbe
   const sales = getShiftSales(entry)
   const covers = getShiftCovers(entry)
   const made = getTipsMade(entry)
-  const kept = getKeptTips(entry)
   return {
     sales,
     covers,
     tipPercent: sales != null ? roundTo((made / sales) * 100, 1) : null,
-    keptTipPercent: sales != null ? roundTo((kept / sales) * 100, 1) : null,
     tipsPerCover: covers != null ? roundTo(made / covers, 2) : null,
     salesPerCover: covers != null && sales != null ? roundTo(sales / covers, 2) : null,
   }
@@ -97,16 +93,25 @@ export type RestaurantNumbersSummary = {
   shiftsWithSales: number
   shiftsWithCovers: number
   tipPercent: number | null
-  keptTipPercent: number | null
   tipsPerCover: number | null
   salesPerCover: number | null
+  /** Tips made (card + reported cash) over every shift, sales or not. */
+  tipsMade: number
+  /** Tips kept after tip-outs and tips from others, over every shift. */
+  tipsKept: number
+  /** Shifts with a tip-out or tips from others. */
+  shiftsWithTipOuts: number
+  /** tipsKept ÷ tipsMade as a whole percent; null with no tips made. */
+  keptShare: number | null
 }
 
 /** The same numbers over many shifts (a pay period, a month). */
 export function summarizeRestaurantNumbers(entries: readonly AnyEntry[]): RestaurantNumbersSummary {
   let sales = 0
   let tipsOnSales = 0
-  let keptOnSales = 0
+  let tipsMade = 0
+  let tipsKept = 0
+  let shiftsWithTipOuts = 0
   let shiftsWithSales = 0
   let covers = 0
   let tipsOnCovers = 0
@@ -119,10 +124,14 @@ export function summarizeRestaurantNumbers(entries: readonly AnyEntry[]): Restau
     const shiftSales = getShiftSales(entry)
     const shiftCovers = getShiftCovers(entry)
     const made = getTipsMade(entry)
+    if (isW2(entry)) {
+      tipsMade += made
+      tipsKept += getKeptTips(entry)
+      if (hasTipOut(entry)) shiftsWithTipOuts += 1
+    }
     if (shiftSales != null) {
       sales += shiftSales
       tipsOnSales += made
-      keptOnSales += getKeptTips(entry)
       shiftsWithSales += 1
     }
     if (shiftCovers != null) {
@@ -142,8 +151,22 @@ export function summarizeRestaurantNumbers(entries: readonly AnyEntry[]): Restau
     shiftsWithSales,
     shiftsWithCovers,
     tipPercent: sales > 0 ? roundTo((tipsOnSales / sales) * 100, 1) : null,
-    keptTipPercent: sales > 0 ? roundTo((keptOnSales / sales) * 100, 1) : null,
     tipsPerCover: covers > 0 ? roundTo(tipsOnCovers / covers, 2) : null,
     salesPerCover: coversWithSales > 0 ? roundTo(salesWithCovers / coversWithSales, 2) : null,
+    tipsMade: roundTo(tipsMade, 2),
+    tipsKept: roundTo(tipsKept, 2),
+    shiftsWithTipOuts,
+    keptShare: keptShare(tipsMade, tipsKept),
   }
+}
+
+/** Tips kept ÷ tips made as a whole percent ($144 of $180 is 80); null with
+ * no tips made. Over 100 when tips from others outweigh the tip-out. */
+export function keptShare(made: number, kept: number): number | null {
+  return made > 0 ? roundTo((kept / made) * 100, 0) : null
+}
+
+function hasTipOut(entry: AnyEntry): boolean {
+  const w2 = entry?.w2 ?? entry
+  return num(w2?.tipOut) > 0 || num(w2?.tipIn) > 0
 }

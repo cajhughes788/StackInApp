@@ -795,10 +795,12 @@ export default function EntriesGrid() {
         </table>
       </div>
 
-      {visibility.mode === "w2" && (restaurantSummary.shiftsWithSales > 0 || restaurantSummary.shiftsWithCovers > 0) && (<div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border px-3 py-2 text-xs text-muted-foreground" aria-label="Tip performance">
+      {visibility.mode === "w2" && (restaurantSummary.shiftsWithSales > 0 || restaurantSummary.shiftsWithCovers > 0 || (restaurantSummary.shiftsWithTipOuts > 0 && restaurantSummary.keptShare != null)) && (<div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border px-3 py-2 text-xs text-muted-foreground" aria-label="Tip performance">
           {restaurantSummary.tipPercent != null && (<span>
               Tip % <span className="font-semibold text-foreground tabular-nums">{formatPercent(restaurantSummary.tipPercent)}</span>
-              {restaurantSummary.keptTipPercent != null && restaurantSummary.keptTipPercent !== restaurantSummary.tipPercent && (<> · <span className="font-semibold text-foreground tabular-nums">{formatPercent(restaurantSummary.keptTipPercent)}</span> kept</>)}
+            </span>)}
+          {restaurantSummary.shiftsWithTipOuts > 0 && restaurantSummary.keptShare != null && (<span>
+              Tips kept <span className="font-semibold text-foreground tabular-nums">{formatCurrency(restaurantSummary.tipsKept)}</span> of <span className="font-semibold text-foreground tabular-nums">{formatCurrency(restaurantSummary.tipsMade)}</span> (<span className="font-semibold text-foreground tabular-nums">{restaurantSummary.keptShare}%</span>)
             </span>)}
           {restaurantSummary.tipsPerCover != null && (<span>
               Tips per cover <span className="font-semibold text-foreground tabular-nums">{formatCurrency(restaurantSummary.tipsPerCover)}</span>

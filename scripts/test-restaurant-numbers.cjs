@@ -35,13 +35,31 @@ const shift = (w2, date = "2026-12-05") => ({ workspace: "w2", date, w2: { hours
 test("ServerLife's example: $40 in tips on $200 in sales is 20%", () => {
   const n = getShiftRestaurantNumbers(shift({ tips: 40, sales: 200 }));
   assert.equal(n.tipPercent, 20);
-  assert.equal(n.keptTipPercent, 20);
 });
 
-test("tip % counts card and reported cash tips; kept % is after tip-outs", () => {
+test("tip % counts card and reported cash tips, before tip-outs", () => {
   const n = getShiftRestaurantNumbers(shift({ tips: 150, reportedCash: 50, tipOut: 30, tipIn: 10, sales: 1000 }));
   assert.equal(n.tipPercent, 20);
-  assert.equal(n.keptTipPercent, 18);
+});
+
+test("share of tips kept: $144 of $180 is 80%", () => {
+  const { keptShare } = require("../shared/restaurantNumbers.ts");
+  assert.equal(keptShare(180, 144), 80);
+  assert.equal(keptShare(0, 10), null);
+  assert.equal(keptShare(100, 110), 110); // tips from others outweigh the tip-out
+});
+
+test("summary: tips kept of tips made over every shift, sales or not", () => {
+  const s = summarizeRestaurantNumbers([
+    shift({ tips: 180, tipOut: 36 }, "2026-12-01"), // no sales
+    shift({ tips: 100, reportedCash: 20, sales: 600 }, "2026-12-02"), // no tip-out
+    shift({ tips: 0, tipIn: 10 }, "2026-12-03"),
+  ]);
+  assert.equal(s.tipsMade, 300);
+  assert.equal(s.tipsKept, 274);
+  assert.equal(s.keptShare, 91);
+  assert.equal(s.shiftsWithTipOuts, 2);
+  assert.equal(s.tipPercent, 20); // 120 / 600: only the shift with sales
 });
 
 test("per cover: tips and sales divided by guests", () => {
@@ -52,7 +70,7 @@ test("per cover: tips and sales divided by guests", () => {
 
 test("nothing recorded means no number, never 0%", () => {
   const n = getShiftRestaurantNumbers(shift({ tips: 100 }));
-  assert.deepEqual(n, { sales: null, covers: null, tipPercent: null, keptTipPercent: null, tipsPerCover: null, salesPerCover: null });
+  assert.deepEqual(n, { sales: null, covers: null, tipPercent: null, tipsPerCover: null, salesPerCover: null });
   const coversOnly = getShiftRestaurantNumbers(shift({ tips: 60, covers: 10 }));
   assert.equal(coversOnly.tipsPerCover, 6);
   assert.equal(coversOnly.salesPerCover, null);
@@ -79,6 +97,8 @@ test("summary of nothing", () => {
   const s = summarizeRestaurantNumbers([]);
   assert.equal(s.tipPercent, null);
   assert.equal(s.tipsPerCover, null);
+  assert.equal(s.keptShare, null);
+  assert.equal(s.shiftsWithTipOuts, 0);
   assert.equal(s.sales, 0);
 });
 
