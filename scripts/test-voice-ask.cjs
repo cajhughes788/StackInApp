@@ -231,6 +231,9 @@ test("W-2: pay and tips from entries; self-employed questions explained", () => 
   };
   assert.equal(answerQuestion(Q("income", { period: P("this_week") }), w2).text, "You've made $330 this week (Nov 16–22).");
   assert.equal(answerQuestion(Q("tips", { period: P("this_week") }), w2).text, "$65 in tips this week (Nov 16–22).");
+  // Tips kept: card + reported cash, less tip-outs, plus tips from others.
+  const tipped = { ...w2, entries: [{ date: "2026-11-18", workspace: "w2", w2: { tips: 150, reportedCash: 50, tipOut: 30, tipIn: 10 }, totals: { taxableTotal: 198, paidHours: 6 } }] };
+  assert.equal(answerQuestion(Q("tips", { period: P("this_week") }), tipped).text, "$180 in tips this week (Nov 16–22).");
   assert.equal(answerQuestion(Q("hours", { period: P("this_week") }), w2).text, "13.5 hours worked this week (Nov 16–22).");
   assert.equal(answerQuestion(Q("income", { period: P("this_week") }), { ...w2, includeUnreported: true }).text, "You've made $340 this week (Nov 16–22).");
   assert.match(answerQuestion(Q("owed"), w2).text, /self-employed/);
@@ -344,6 +347,54 @@ test("money, P&L links, log targets, request schema", () => {
   assert.equal(logTargetAllowed("entry", "w2"), true);
   assert.ok(VoiceAskRequestSchema.safeParse({ kind: "ask", transcript: "who owes me", today: TODAY, workspaceType: "independent" }).success);
 });
+
+console.log("forecast");
+{
+  const { DateTime } = require("luxon");
+  const { forecastMonth } = require("../shared/monthForecast.ts");
+  const ZONE = "America/Los_Angeles";
+  const NOW = DateTime.fromISO(`${TODAY}T15:00`, { zone: ZONE });
+  // 8 weeks of Fridays ($200) and Saturdays ($250), up to Nov 14.
+  const shifts = [];
+  for (let w = 0; w < 8; w++) {
+    for (const [date, amount] of [["2026-11-13", 200], ["2026-11-14", 250]]) {
+      shifts.push({ workspace: "w2", date: DateTime.fromISO(date).minus({ weeks: w }).toISODate(), w2: { hours: 5, rate: 3 }, totals: { taxableTotal: amount } });
+    }
+  }
+  const forecast = forecastMonth(shifts, { includePersonalCash: false, timeZone: ZONE, now: NOW });
+  const data = (extra = {}) => ({
+    today: TODAY, nowIso: NOW.toISO(), workspaceType: "w2", includeUnreported: false,
+    statements: [], entries: [], invoices: [], appointments: [], clientRows: [],
+    forecast, monthlyGoal: null, ...extra,
+  });
+
+  test("this month's estimate, from the forecast", () => {
+    // So far: Nov 6, 7, 13, 14 = $900. Left: Fri 20, 27 and Sat 21, 28 = $900.
+    const a = answerQuestion(Q("forecast"), data());
+    assert.equal(a.text, "About $1,800 this month: $900 so far and about $900 more.");
+    assert.equal(a.details[0], "So far: $900");
+    assert.equal(a.details[1], "Rest of month (est.): $900");
+    assert.match(a.details[2], /^High confidence, from your last 7 weeks of shifts/);
+    assert.equal(a.link.href, "/app/home");
+  });
+
+  test("with a monthly goal: short by, more shifts and best days, or on track", () => {
+    const short = answerQuestion(Q("forecast"), data({ monthlyGoal: 2000 }));
+    assert.equal(
+      short.text,
+      "About $1,800 this month: $900 so far and about $900 more. That's $200 short of your $2,000 goal: about 1 more shift. Your best days: Sat and Fri."
+    );
+    assert.match(short.speak, /Your best days: Saturday and Friday\.$/);
+    const met = answerQuestion(Q("forecast"), data({ monthlyGoal: 1500 }));
+    assert.equal(met.text, "About $1,800 this month: $900 so far and about $900 more. That reaches your $1,500 goal.");
+  });
+
+  test("only this month, and not before there's enough history", () => {
+    assert.match(answerQuestion(Q("forecast", { period: P("last_month") }), data()).text, /^I can only estimate this month for now/);
+    const thin = forecastMonth(shifts.slice(0, 3), { includePersonalCash: false, timeZone: ZONE, now: NOW });
+    assert.match(answerQuestion(Q("forecast"), data({ forecast: thin })).text, /so far this month\. I need 8 shifts on at least 6 days/);
+  });
+}
 
 if (failures > 0) {
   console.log(`\n${failures} failed`);

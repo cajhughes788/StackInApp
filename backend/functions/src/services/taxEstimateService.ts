@@ -25,6 +25,7 @@ import { computeQuarterlyEstimate, type MonthFigures } from "@shared/estimatedTa
 import { taxYearForDate, type TaxEstimateResponse } from "@shared/estimatedTax/response";
 import { round2 } from "@shared/estimatedTax/calculate";
 import { getIndependentCategorizedIncomeTotals } from "@shared/independentIncome";
+import { getKeptTips } from "@shared/tipOuts";
 
 // Same zone the P&L months use.
 const DEFAULT_TIME_ZONE = "America/Los_Angeles";
@@ -202,7 +203,9 @@ async function loadW2Year(workspace: ActiveWorkspace, taxYear: number): Promise<
         if (!parsed.success || parsed.data.workspace !== "w2") continue;
         const month = parsed.data.date.slice(0, 7);
         pay.set(month, (pay.get(month) ?? 0) + Number(parsed.data.totals?.taxableTotal ?? 0));
-        const reportedTips = Number(parsed.data.w2?.tips ?? 0) + Number(parsed.data.w2?.reportedCash ?? 0);
+        // Only the tips the worker keeps are theirs to report (IRS Pub. 531):
+        // card + reported cash tips, less tip-outs, plus tips from others.
+        const reportedTips = getKeptTips(parsed.data);
         tips.set(month, (tips.get(month) ?? 0) + reportedTips);
     }
     return { pay, tips };

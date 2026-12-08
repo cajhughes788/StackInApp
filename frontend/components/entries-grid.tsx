@@ -18,6 +18,7 @@ import {
     useSettingsRenderState,
 } from "@/lib/stores/useSettingsStore";
 import { computeIncomeGaugeForEntry } from "@shared/computeIncomeGauge";
+import { getShiftRestaurantNumbers, summarizeRestaurantNumbers } from "@shared/restaurantNumbers";
 import { debugRender } from "@/lib/debugLoop";
 import { useWorkspaceStore } from "@/lib/stores/useWorkspaceStore";
 import SyncStatusIndicator from "@/components/sync-status-indicator";
@@ -132,7 +133,21 @@ export default function EntriesGrid() {
         "w2";
     // Prefer the loaded entry mode when present so legacy/stale workspace metadata
     // doesn't hide rows that were successfully fetched.
-    const visibility = useMemo(() => resolveEntryGridVisibility(entries, gridMode), [entries, gridMode]);
+    const visibility = useMemo(() => {
+        const resolved = resolveEntryGridVisibility(entries, gridMode);
+        if (resolved.mode !== "w2")
+            return resolved;
+        // Tip-out columns also show while the setting is on, so a shift
+        // can get its tip-out added here even before any shift has one.
+        const tipped = resolvedSettings.w2?.isTippedEmployee === true;
+        return {
+            ...resolved,
+            showTipOut: resolved.showTipOut || (tipped && resolvedSettings.w2?.askTipOut === true),
+            showTipIn: resolved.showTipIn || (tipped && resolvedSettings.w2?.askTipIn === true),
+            showSales: resolved.showSales || (tipped && resolvedSettings.w2?.askSales === true),
+            showCovers: resolved.showCovers || (tipped && resolvedSettings.w2?.askCovers === true),
+        };
+    }, [entries, gridMode, resolvedSettings]);
     // Sort entries by date
     const sortedEntries = useMemo(() => [...entries].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "")), [entries]);
     const usingHours = visibility.showHours;
@@ -160,6 +175,8 @@ export default function EntriesGrid() {
             tips: number;
             reportedCash: number;
             unreportedCash: number;
+            tipOut: number;
+            tipIn: number;
             paidHours: number;
             venmo: number;
             appleCash: number;
@@ -176,6 +193,8 @@ export default function EntriesGrid() {
                 acc.tips += e.w2?.tips ?? 0;
                 acc.reportedCash += e.w2?.reportedCash ?? 0;
                 acc.unreportedCash += e.w2?.unreportedCash ?? 0;
+                acc.tipOut += e.w2?.tipOut ?? 0;
+                acc.tipIn += e.w2?.tipIn ?? 0;
                 // W2 paid hours come from totals.paidHours
                 acc.paidHours += e.totals?.paidHours ?? 0;
             }
@@ -206,6 +225,8 @@ export default function EntriesGrid() {
             tips: 0,
             reportedCash: 0,
             unreportedCash: 0,
+            tipOut: 0,
+            tipIn: 0,
             paidHours: 0,
             venmo: 0,
             appleCash: 0,
@@ -219,6 +240,8 @@ export default function EntriesGrid() {
             dayTotal: 0,
         });
     }, [sortedEntries, resolvedSettings]);
+    // Tip % and per-cover numbers for the shifts in view (W-2 only).
+    const restaurantSummary = useMemo(() => summarizeRestaurantNumbers(gridMode === "w2" ? sortedEntries : []), [sortedEntries, gridMode]);
     const totalColumnCount = useMemo(() => {
         let count = 2;
         if (showNotesColumn)
@@ -233,6 +256,15 @@ export default function EntriesGrid() {
             if (visibility.showReportedCash)
                 count += 1;
             if (visibility.showUnreportedCash)
+                count += 1;
+            if (visibility.showTipOut)
+                count += 1;
+            if (visibility.showTipIn)
+                count += 1;
+            // Sales + Tip %
+            if (visibility.showSales)
+                count += 2;
+            if (visibility.showCovers)
                 count += 1;
             return count;
         }
@@ -380,6 +412,26 @@ export default function EntriesGrid() {
         <ResponsiveHeader desktopLabel="Personal Cash" mobileLines={["Personal", "Cash"]}/>
       </th>)}
 
+    {visibility.showTipOut && (<th className={`${thBase} text-center sm:text-right`}>
+        <ResponsiveHeader desktopLabel="Tipped Out" mobileLines={["Tipped", "Out"]}/>
+      </th>)}
+
+    {visibility.showTipIn && (<th className={`${thBase} text-center sm:text-right`}>
+        <ResponsiveHeader desktopLabel="Tips From Others" mobileLines={["From", "Others"]}/>
+      </th>)}
+
+    {visibility.showSales && (<th className={`${thBase} text-center sm:text-right`}>
+        <ResponsiveHeader desktopLabel="Sales"/>
+      </th>)}
+
+    {visibility.showCovers && (<th className={`${thBase} text-center sm:text-right`}>
+        <ResponsiveHeader desktopLabel="Covers"/>
+      </th>)}
+
+    {visibility.showSales && (<th className={`${thBase} text-center sm:text-right`}>
+        <ResponsiveHeader desktopLabel="Tip %" mobileLines={["Tip", "%"]}/>
+      </th>)}
+
     {/* Day Total appears outside this block */}
   </>)}
 
@@ -489,6 +541,25 @@ export default function EntriesGrid() {
         {/* Personal Cash */}
         {visibility.showUnreportedCash && (<td className={`${tdBase} text-center tabular-nums whitespace-nowrap sm:text-right leading-tight py-1`}>
             <NumericCell entry={e} field="w2.unreportedCash" prefix="$"/>
+          </td>)}
+
+        {/* Tipped out / tips from others */}
+        {visibility.showTipOut && (<td className={`${tdBase} text-center tabular-nums whitespace-nowrap sm:text-right leading-tight py-1`}>
+            <NumericCell entry={e} field="w2.tipOut" prefix="$"/>
+          </td>)}
+        {visibility.showTipIn && (<td className={`${tdBase} text-center tabular-nums whitespace-nowrap sm:text-right leading-tight py-1`}>
+            <NumericCell entry={e} field="w2.tipIn" prefix="$"/>
+          </td>)}
+
+        {/* Restaurant numbers: sales and covers are editable, tip % is worked out */}
+        {visibility.showSales && (<td className={`${tdBase} text-center tabular-nums whitespace-nowrap sm:text-right leading-tight py-1`}>
+            <NumericCell entry={e} field="w2.sales" prefix="$"/>
+          </td>)}
+        {visibility.showCovers && (<td className={`${tdBase} text-center tabular-nums whitespace-nowrap sm:text-right leading-tight py-1`}>
+            <NumericCell entry={e} field="w2.covers" decimals={0}/>
+          </td>)}
+        {visibility.showSales && (<td className={`${tdBase} text-center tabular-nums whitespace-nowrap sm:text-right leading-tight py-1 text-muted-foreground`}>
+            {formatPercent(getShiftRestaurantNumbers(e).tipPercent)}
           </td>)}
 
         {/* Day Total + Actions */}
@@ -632,6 +703,26 @@ export default function EntriesGrid() {
         {visibility.showUnreportedCash && (<td className="px-2 py-1.5 text-center sm:text-right tabular-nums whitespace-nowrap text-foreground/80">
             {formatCurrency(totals.unreportedCash)}
           </td>)}
+
+        {visibility.showTipOut && (<td className="px-2 py-1.5 text-center sm:text-right tabular-nums whitespace-nowrap text-foreground/80">
+            {formatCurrency(totals.tipOut)}
+          </td>)}
+
+        {visibility.showTipIn && (<td className="px-2 py-1.5 text-center sm:text-right tabular-nums whitespace-nowrap text-foreground/80">
+            {formatCurrency(totals.tipIn)}
+          </td>)}
+
+        {visibility.showSales && (<td className="px-2 py-1.5 text-center sm:text-right tabular-nums whitespace-nowrap text-foreground/80">
+            {formatCurrency(restaurantSummary.sales)}
+          </td>)}
+
+        {visibility.showCovers && (<td className="px-2 py-1.5 text-center sm:text-right tabular-nums whitespace-nowrap text-foreground/80">
+            {restaurantSummary.covers}
+          </td>)}
+
+        {visibility.showSales && (<td className="px-2 py-1.5 text-center sm:text-right tabular-nums whitespace-nowrap text-foreground/80">
+            {formatPercent(restaurantSummary.tipPercent)}
+          </td>)}
       </>)}
 
     {/* =========================== */}
@@ -703,5 +794,23 @@ export default function EntriesGrid() {
 
         </table>
       </div>
+
+      {visibility.mode === "w2" && (restaurantSummary.shiftsWithSales > 0 || restaurantSummary.shiftsWithCovers > 0) && (<div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border px-3 py-2 text-xs text-muted-foreground" aria-label="Tip performance">
+          {restaurantSummary.tipPercent != null && (<span>
+              Tip % <span className="font-semibold text-foreground tabular-nums">{formatPercent(restaurantSummary.tipPercent)}</span>
+              {restaurantSummary.keptTipPercent != null && restaurantSummary.keptTipPercent !== restaurantSummary.tipPercent && (<> · <span className="font-semibold text-foreground tabular-nums">{formatPercent(restaurantSummary.keptTipPercent)}</span> kept</>)}
+            </span>)}
+          {restaurantSummary.tipsPerCover != null && (<span>
+              Tips per cover <span className="font-semibold text-foreground tabular-nums">{formatCurrency(restaurantSummary.tipsPerCover)}</span>
+            </span>)}
+          {restaurantSummary.salesPerCover != null && (<span>
+              Sales per cover <span className="font-semibold text-foreground tabular-nums">{formatCurrency(restaurantSummary.salesPerCover)}</span>
+            </span>)}
+        </div>)}
     </div>);
+}
+
+/** 15 → "15.0%"; "--" when there's no number (no sales recorded). */
+function formatPercent(percent: number | null): string {
+    return percent == null ? "--" : `${percent.toFixed(1)}%`;
 }

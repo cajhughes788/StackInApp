@@ -19,6 +19,8 @@ import { EntrySchema, IncomeBreakdownSchema, type IncomeCategory, type PaymentMe
 import { EntryFormVisibility, resolveEntryFormVisibility, } from "@shared/entryVisibility";
 import { getCurrentEntryPeriod } from "@shared/payPeriods";
 import { isProcessingFeeTrackingOn } from "@shared/processingFees";
+import { keptTipsFrom, suggestTipOut } from "@shared/tipOuts";
+import { getShiftRestaurantNumbers } from "@shared/restaurantNumbers";
 import { useEntriesStore } from "@/lib/stores/useEntriesStore";
 import { useSettingsStore } from "@/lib/stores/useSettingsStore";
 import * as entriesService from "@/lib/domain/entriesService";
@@ -179,6 +181,14 @@ export default function EntryForm() {
         tips: "",
         reportedCash: "",
         unreportedCash: "",
+        // W2 tip-outs. tipOutTouched: the box was typed in, so the settings
+        // rule stops filling it (see effectiveTipOut).
+        tipOut: "",
+        tipOutTouched: false,
+        tipIn: "",
+        // W2 restaurant numbers (never pay; shared/restaurantNumbers.ts)
+        sales: "",
+        covers: "",
         // W2 hours/manual
         hours: "",
         rate: settings?.w2?.defaultHourlyRate?.toString() ?? "",
@@ -286,6 +296,44 @@ export default function EntryForm() {
         const uc = Number(form.unreportedCash || 0);
         return t + rc + uc;
     }, [form]);
+    // Tip-outs: until the box is typed in, the settings rule fills it from
+    // the card + cash tips on the form ("" when there's no rule or no tips).
+    const tipOutRule = visibility?.mode === "w2" && visibility.showTipOut ? settings?.w2?.tipOutRule ?? null : null;
+    const suggestedTipOut = suggestTipOut(tipOutRule, {
+        tips: form.tips,
+        reportedCash: form.reportedCash,
+        sales: visibility?.mode === "w2" && visibility.showSales ? form.sales : "",
+    });
+    const effectiveTipOut = form.tipOutTouched ? form.tipOut : suggestedTipOut != null ? suggestedTipOut.toFixed(2) : "";
+    const keptTipsNote = (() => {
+        if (visibility?.mode !== "w2")
+            return null;
+        const tipOut = visibility.showTipOut ? parseMoney(effectiveTipOut) : 0;
+        const tipIn = visibility.showTipIn ? parseMoney(form.tipIn) : 0;
+        if (!(tipOut > 0) && !(tipIn > 0))
+            return null;
+        return { tipOut, tipIn, kept: keptTipsFrom({ tips: form.tips, reportedCash: form.reportedCash, tipOut, tipIn }) };
+    })();
+    // Tip % and per-cover for this shift, as it would save (shared/restaurantNumbers.ts).
+    const shiftNumbers = (() => {
+        if (visibility?.mode !== "w2" || (!visibility.showSales && !visibility.showCovers))
+            return null;
+        const numbers = getShiftRestaurantNumbers({
+            workspace: "w2",
+            w2: {
+                tips: form.tips,
+                reportedCash: form.reportedCash,
+                tipOut: visibility.showTipOut ? parseMoney(effectiveTipOut) : 0,
+                tipIn: visibility.showTipIn ? parseMoney(form.tipIn) : 0,
+                sales: visibility.showSales ? form.sales : "",
+                covers: visibility.showCovers ? form.covers : "",
+            },
+        });
+        const made = parseMoney(form.tips) + parseMoney(form.reportedCash);
+        if (!(made > 0) || (numbers.tipPercent == null && numbers.tipsPerCover == null))
+            return null;
+        return numbers;
+    })();
     const [submitting, setSubmitting] = useState(false);
     const [success, setSuccess] = useState(false);
     const [expanded, setExpanded] = useState(false);
@@ -559,7 +607,17 @@ export default function EntryForm() {
                 paymentBreakdowns: { ...prev.paymentBreakdowns, [source]: draft },
             };
         }
-        const simple = field as "tips" | "reportedCash" | "unreportedCash" | "posTips" | "cashTips";
+        if (field === "tipOut") {
+            // A said tip-out wins over the settings rule's fill-in.
+            const base = mode === "add" ? parseMoney(prev.tipOutTouched ? prev.tipOut : "") : 0;
+            return { ...prev, tipOut: asText(base + amount), tipOutTouched: true };
+        }
+        if (field === "covers") {
+            // A count of guests: whole numbers only.
+            const covers = Math.round((mode === "add" ? parseMoney(prev.covers) : 0) + amount);
+            return { ...prev, covers: covers > 0 ? String(covers) : "" };
+        }
+        const simple = field as "tips" | "reportedCash" | "unreportedCash" | "posTips" | "cashTips" | "tipIn" | "sales";
         return { ...prev, [simple]: asText((mode === "add" ? parseMoney(prev[simple]) : 0) + amount) };
     }, []);
     /** Empties one amount box (a fix like "no cash"). */
@@ -568,6 +626,9 @@ export default function EntryForm() {
             const source = field as PaymentField;
             return { ...prev, [source]: "", paymentBreakdowns: { ...prev.paymentBreakdowns, [source]: emptyBreakdownDraft() } };
         }
+        // "No tip-out": empty, and the rule doesn't fill it back in.
+        if (field === "tipOut")
+            return { ...prev, tipOut: "", tipOutTouched: true };
         return { ...prev, [field]: "" };
     }, []);
     /** Outlines the filled boxes for a moment so it's clear what changed. */
@@ -621,8 +682,14 @@ export default function EntryForm() {
                         outPeriod: current.outPeriod,
                         hours: visibility.mode === "w2" ? current.hours : current.independentHours,
                         positionId: current.positionId,
-                        amounts: Object.fromEntries([...VOICE_SOURCE_FIELDS, "posTips", "cashTips", "tips", "reportedCash", "unreportedCash"]
-                            .map((field) => [field, String((current as Record<string, unknown>)[field] ?? "")])),
+                        amounts: {
+                            ...Object.fromEntries([...VOICE_SOURCE_FIELDS, "posTips", "cashTips", "tips", "reportedCash", "unreportedCash", "tipIn", "sales", "covers"]
+                                .map((field) => [field, String((current as Record<string, unknown>)[field] ?? "")])),
+                            // The tip-out box shows the rule's fill-in until it's typed in.
+                            tipOut: current.tipOutTouched
+                                ? current.tipOut
+                                : suggestTipOut(visibility.mode === "w2" && visibility.showTipOut ? settings?.w2?.tipOutRule ?? null : null, { tips: current.tips, reportedCash: current.reportedCash, sales: visibility.mode === "w2" && visibility.showSales ? current.sales : "" })?.toFixed(2) ?? "",
+                        },
                     }, openQuestions, { visibility, tipsEnabled: Boolean(tipsEnabled) }),
                 } : {}),
             });
@@ -905,6 +972,11 @@ export default function EntryForm() {
             tips: "",
             reportedCash: "",
             unreportedCash: "",
+            tipOut: "",
+            tipOutTouched: false,
+            tipIn: "",
+            sales: "",
+            covers: "",
             hours: "",
             inTime: "",
             inPeriod: prev.inPeriod,
@@ -1035,6 +1107,21 @@ export default function EntryForm() {
                     tips: parseNum(form.tips) ?? 0,
                     reportedCash: parseNum(form.reportedCash) ?? 0,
                     unreportedCash: parseNum(form.unreportedCash) ?? 0,
+                    // Only when the box shows and has an amount: shifts
+                    // without tip-outs keep no tipOut/tipIn field at all.
+                    ...(visibility.mode === "w2" && visibility.showTipOut && parseMoney(effectiveTipOut) > 0 && {
+                        tipOut: parseMoney(effectiveTipOut),
+                    }),
+                    ...(visibility.mode === "w2" && visibility.showTipIn && parseMoney(form.tipIn) > 0 && {
+                        tipIn: parseMoney(form.tipIn),
+                    }),
+                    // Blank stays absent: "not recorded" is never 0 sales.
+                    ...(visibility.mode === "w2" && visibility.showSales && parseMoney(form.sales) > 0 && {
+                        sales: parseMoney(form.sales),
+                    }),
+                    ...(visibility.mode === "w2" && visibility.showCovers && Math.round(parseMoney(form.covers)) > 0 && {
+                        covers: Math.round(parseMoney(form.covers)),
+                    }),
                     breakDeduction: form.breakDeduction,
                     breakMinutes: form.breakMinutes,
                     appliedCustomDeductions,
@@ -1428,6 +1515,46 @@ export default function EntryForm() {
               <Input id="unreportedCash" type="number" step="0.01" inputMode="decimal" placeholder="0.00" value={form.unreportedCash} onChange={(e) => setForm({ ...form, unreportedCash: e.target.value })} className={W2_INPUT}/>
             </div>)}
 
+          {visibility?.showSales && (<div className={W2_ROW}>
+              <Label htmlFor="sales" className={W2_LABEL}>Sales</Label>
+              <Input id="sales" type="number" step="0.01" inputMode="decimal" placeholder="0.00" value={form.sales} onChange={(e) => setForm({ ...form, sales: e.target.value })} className={W2_INPUT}/>
+            </div>)}
+
+          {visibility?.showCovers && (<div className={W2_ROW}>
+              <Label htmlFor="covers" className={W2_LABEL}>Covers</Label>
+              <Input id="covers" type="number" step="1" min={0} inputMode="numeric" placeholder="0" value={form.covers} onChange={(e) => setForm({ ...form, covers: wholeNumberText(e.target.value) })} className={W2_INPUT}/>
+            </div>)}
+
+          {visibility?.showTipOut && (<div className={W2_ROW}>
+              <Label htmlFor="tipOut" className={W2_LABEL}>
+                Tipped out
+                {!form.tipOutTouched && suggestedTipOut != null && tipOutRule && (<span className="ml-1.5 text-xs">({formatRulePercent(tipOutRule.percent)}% of {tipOutRule.basis === "sales" ? "sales" : "tips"})</span>)}
+              </Label>
+              <Input id="tipOut" type="number" step="0.01" inputMode="decimal" placeholder="0.00" value={effectiveTipOut} onChange={(e) => setForm({ ...form, tipOut: e.target.value, tipOutTouched: true })} className={W2_INPUT}/>
+            </div>)}
+
+          {visibility?.showTipIn && (<div className={W2_ROW}>
+              <Label htmlFor="tipIn" className={W2_LABEL}>Tips you got from others</Label>
+              <Input id="tipIn" type="number" step="0.01" inputMode="decimal" placeholder="0.00" value={form.tipIn} onChange={(e) => setForm({ ...form, tipIn: e.target.value })} className={W2_INPUT}/>
+            </div>)}
+
+          {shiftNumbers && (<p className="px-4 text-right text-xs text-muted-foreground">
+              {shiftNumbers.tipPercent != null && (<>
+                  Tip % <span className="font-medium text-foreground tabular-nums">{shiftNumbers.tipPercent.toFixed(1)}%</span>
+                  {shiftNumbers.keptTipPercent != null && shiftNumbers.keptTipPercent !== shiftNumbers.tipPercent && <> ({shiftNumbers.keptTipPercent.toFixed(1)}% kept)</>}
+                </>)}
+              {shiftNumbers.tipPercent != null && shiftNumbers.tipsPerCover != null && " · "}
+              {shiftNumbers.tipsPerCover != null && (<>
+                  <span className="font-medium text-foreground tabular-nums">{formatCurrency(shiftNumbers.tipsPerCover)}</span> tips per cover
+                </>)}
+            </p>)}
+
+          {keptTipsNote && (<p className="px-4 text-right text-xs text-muted-foreground">
+              You keep <span className="font-medium text-foreground tabular-nums">{formatCurrency(keptTipsNote.kept)}</span> in tips
+              {keptTipsNote.tipOut > 0 && <> after tipping out {formatCurrency(keptTipsNote.tipOut)}</>}
+              {keptTipsNote.tipIn > 0 && <>{keptTipsNote.tipOut > 0 ? " and getting " : " with "}{formatCurrency(keptTipsNote.tipIn)} from others</>}
+            </p>)}
+
           {visibility?.showBreakDeduction && settings.w2?.autoBreakDeduction && (<>
               <div className="flex items-center gap-3 rounded-2xl bg-muted px-4 py-3">
                 <Checkbox id="breakDeduction" checked={form.breakDeduction} onCheckedChange={(checked) => setForm({
@@ -1662,4 +1789,14 @@ export default function EntryForm() {
         </form>
       </CardContent>)}
     </Card>);
+}
+
+/** 3 → "3", 2.5 → "2.5" for the "Tipped out (3% of tips)" hint. */
+function formatRulePercent(percent: number): string {
+    return String(Math.round(percent * 100) / 100);
+}
+
+/** Covers are whole guests: "12" stays, "2.5" → "2" (never "25"). */
+function wholeNumberText(value: string): string {
+    return value.split(/[.,]/)[0].replace(/\D/g, "");
 }

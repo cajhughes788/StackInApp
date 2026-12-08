@@ -18,6 +18,7 @@ export const VOICE_ASK_TOPICS = [
   "expenses", // what they spent (category optional)
   "profit", // income − expenses
   "compare_income", // this period vs another
+  "forecast", // what this month will come to (shared/monthForecast.ts), and the goal
   "owed", // who owes them / unpaid invoices
   "overdue", // overdue invoices
   "appointments", // what's on a day

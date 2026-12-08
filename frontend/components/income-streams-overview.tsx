@@ -15,6 +15,8 @@ import { computeSafeToSpend, resolveTaxSetAsidePercent, SHOW_TAX_SET_ASIDE } fro
 import { useTaxEstimate } from "@/components/tax/use-tax-estimate"
 import { SHOW_TAXES } from "@shared/estimatedTax/featureFlag"
 import { computeGoalPace } from "@shared/goalPace"
+import { useMonthForecast } from "@/lib/useMonthForecast"
+import { MonthForecastBlock } from "@/components/month-forecast-block"
 import { useSelectedPeriod } from "@/lib/stores/usePeriodSelectionStore"
 import { categoryLabels } from "@/lib/incomeBreakdown"
 import {
@@ -411,6 +413,13 @@ export default function IncomeStreamsOverview({ onImportCsv }: IncomeStreamsOver
   const selectedPeriod = useSelectedPeriod(activeWorkspaceId)
   const goalPace =
     targetIncome && selectedPeriod === null ? computeGoalPace(total, targetIncome, settings) : null
+  // Weekday-by-weekday estimate of the month; the straight-line pace above
+  // stays as the fallback while there's too little history.
+  const { forecast } = useMonthForecast(activeWorkspaceId, {
+    includePersonalCash,
+    timeZone: settings?.common?.timeZone,
+    enabled: selectedPeriod === null,
+  })
   const editContext = useMemo<StreamEditContext | null>(
     () =>
       activeWorkspaceId
@@ -521,7 +530,7 @@ export default function IncomeStreamsOverview({ onImportCsv }: IncomeStreamsOver
                   <span>{formatCurrency(total)}</span>
                   <span>Goal {formatCurrency(targetIncome)}</span>
                 </div>
-                {goalPace ? (
+                {goalPace && (!forecast || forecast.confidence === "low") ? (
                   <p className="pt-1 text-sm text-muted-foreground">
                     {goalShare >= 1 ? "Goal reached — on pace for " : "On pace for "}
                     <span className="font-medium tabular-nums text-foreground">
@@ -531,6 +540,14 @@ export default function IncomeStreamsOverview({ onImportCsv }: IncomeStreamsOver
                   </p>
                 ) : null}
               </div>
+            ) : null}
+            {forecast ? (
+              <MonthForecastBlock
+                forecast={forecast}
+                soFar={total}
+                goal={targetIncome}
+                fallback={goalPace ? <p className="text-xs text-muted-foreground">Not enough shifts yet for a weekday estimate, so the pace above is a straight line.</p> : undefined}
+              />
             ) : null}
             <dl className="grid grid-cols-3 divide-x divide-border/70 rounded-2xl bg-muted py-3 text-center">
               <div className="flex flex-col-reverse">

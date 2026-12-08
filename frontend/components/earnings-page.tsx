@@ -209,6 +209,14 @@ export default function EarningsPage({ periodId }: { periodId?: string }) {
         return Number(row.w2?.unreportedCash ?? row.unreportedCash ?? 0);
     }
 
+    function getRowTipOut(row: Record<string, any>) {
+        return Number(row.w2?.tipOut ?? row.tipOut ?? 0);
+    }
+
+    function getRowTipIn(row: Record<string, any>) {
+        return Number(row.w2?.tipIn ?? row.tipIn ?? 0);
+    }
+
     function getRowGross(row: Record<string, any>) {
         return getEntryGross(row);
     }
@@ -330,6 +338,12 @@ export default function EarningsPage({ periodId }: { periodId?: string }) {
             ...rows
                 .filter((row) => getRowUnreportedCash(row) !== 0)
                 .map((row) => ["Entry Details", row.date ?? "", "Personal Cash", getRowUnreportedCash(row), "", ""]),
+            ...rows
+                .filter((row) => getRowTipOut(row) !== 0)
+                .map((row) => ["Entry Details", row.date ?? "", "Tipped Out", -getRowTipOut(row), "", ""]),
+            ...rows
+                .filter((row) => getRowTipIn(row) !== 0)
+                .map((row) => ["Entry Details", row.date ?? "", "Tips From Others", getRowTipIn(row), "", ""]),
             ...deductions.map(([label, amount]) => ["Deductions", "", label, Number(amount), "", ""]),
         ];
 
@@ -358,6 +372,8 @@ export default function EarningsPage({ periodId }: { periodId?: string }) {
         let reportedCash = 0;
         let unreportedCash = 0;
         let card = 0;
+        let tipOut = 0;
+        let tipIn = 0;
         let payPeriods = 0;
         let hoursWorked = 0;
         for (const stub of uniqueStubs) {
@@ -374,12 +390,16 @@ export default function EarningsPage({ periodId }: { periodId?: string }) {
                 hourly += getRowHourlyGross(row);
                 reportedCash += getRowReportedCash(row);
                 card += getRowTips(row);
+                tipOut += getRowTipOut(row);
+                tipIn += getRowTipIn(row);
                 unreportedCash += getRowUnreportedCash(row);
                 hoursWorked += getRowPaidHours(row);
             }
         }
         const cash = reportedCash + unreportedCash;
-        const totalGross = hourly + cash + card;
+        // What was kept: tips handed on come out, tips from others go in
+        // (the same rule as each shift's total, shared/tipOuts.ts).
+        const totalGross = Math.max(hourly + cash + card + tipIn - tipOut, 0);
         return {
             year,
             payPeriods,
@@ -387,7 +407,9 @@ export default function EarningsPage({ periodId }: { periodId?: string }) {
                 hourly,
                 cash,
                 card,
+                tipIn,
             },
+            tipOut,
             cashBreakdown: {
                 reported: reportedCash,
                 unreported: unreportedCash,
@@ -914,7 +936,7 @@ export default function EarningsPage({ periodId }: { periodId?: string }) {
     return (<>
     <StackInHeader />
     <div className="mx-auto w-full max-w-3xl space-y-5 px-4 pb-10 pt-4">
-      <YearlyEarningsGaugeCard year={yearlyGaugeSummary.year} payPeriods={yearlyGaugeSummary.payPeriods} totalGross={yearlyGaugeSummary.totalGross} breakdown={yearlyGaugeSummary.breakdown} cashBreakdown={yearlyGaugeSummary.cashBreakdown} avgPerHour={yearlyGaugeSummary.avgPerHour}/>
+      <YearlyEarningsGaugeCard year={yearlyGaugeSummary.year} payPeriods={yearlyGaugeSummary.payPeriods} totalGross={yearlyGaugeSummary.totalGross} breakdown={yearlyGaugeSummary.breakdown} tipOut={yearlyGaugeSummary.tipOut} cashBreakdown={yearlyGaugeSummary.cashBreakdown} avgPerHour={yearlyGaugeSummary.avgPerHour}/>
 
       <HoursWorkedCard variant="trend" monthlyBuckets={monthlyHoursBuckets} />
 

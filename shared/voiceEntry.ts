@@ -22,12 +22,24 @@ export const VOICE_AMOUNT_TARGETS = [
   // W-2 workspaces
   "cardTips",
   "reportedCash",
+  "tipOut",
+  "tipIn",
+  "sales",
+  "covers",
   // Both
   "personalCash",
   "tipsUnsure",
   "unsure",
 ] as const
 export type VoiceAmountTarget = (typeof VOICE_AMOUNT_TARGETS)[number]
+
+// Shift numbers, not money the person made: W-2 sales (for tip %) and covers
+// (a count of guests). One said on a form without its box is dropped, never
+// turned into an "unsure" amount to place somewhere.
+export const VOICE_SHIFT_NUMBER_TARGETS = ["sales", "covers"] as const satisfies readonly VoiceAmountTarget[]
+export function isShiftNumberTarget(target: string): target is (typeof VOICE_SHIFT_NUMBER_TARGETS)[number] {
+  return (VOICE_SHIFT_NUMBER_TARGETS as readonly string[]).includes(target)
+}
 
 export const VOICE_SPLIT_CATEGORIES = ["services", "tips", "products", "other"] as const
 

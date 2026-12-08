@@ -11,6 +11,8 @@ import { buildClientRows } from "@shared/clients"
 import { EntrySchema, type EntryType } from "@shared/schemas/entry"
 import type { ProfitLossStatement } from "@shared/schemas/profitLoss"
 import type { VoiceAskResult } from "@shared/voiceAsk"
+import { DateTime } from "luxon"
+import { forecastMonth, FORECAST_LOOKBACK_DAYS, type MonthForecast } from "@shared/monthForecast"
 import { monthsIn, periodOrDefault, resolvePeriod, sameStretch, type AskData, type DateRange } from "@/lib/voiceAskAnswer"
 
 const MONEY_TOPICS = new Set(["income", "tips", "hours", "expenses", "profit", "compare_income"])
@@ -27,10 +29,34 @@ export function rangesFor(result: VoiceAskResult, today: string): DateRange[] {
 
 export async function loadAskData(
   result: VoiceAskResult,
-  ctx: { workspaceId: string; workspaceType: "w2" | "independent"; includeUnreported: boolean; today: string }
+  ctx: {
+    workspaceId: string
+    workspaceType: "w2" | "independent"
+    includeUnreported: boolean
+    today: string
+    // For "forecast": the workspace's time zone and monthly goal.
+    timeZone?: string | null
+    monthlyGoal?: number | null
+  }
 ): Promise<AskData> {
   const { workspaceId, workspaceType, today } = ctx
   const topic = result.topic
+  if (topic === "forecast") {
+    const forecast = await loadForecast(workspaceId, ctx.includeUnreported, ctx.timeZone ?? null)
+    return {
+      today,
+      nowIso: new Date().toISOString(),
+      workspaceType,
+      includeUnreported: ctx.includeUnreported,
+      statements: [],
+      entries: [],
+      invoices: [],
+      appointments: [],
+      clientRows: [],
+      forecast,
+      monthlyGoal: ctx.monthlyGoal && ctx.monthlyGoal > 0 ? ctx.monthlyGoal : null,
+    }
+  }
   const ranges = rangesFor(result, today)
   const wantsInvoices = topic === "owed" || topic === "overdue" || topic === "client_paid" || result.page === "client"
   const wantsAppointments = topic === "appointments" || topic === "next_appointment"
@@ -68,6 +94,19 @@ export async function loadAskData(
     appointments: useAppointmentsStore.getState().byWorkspaceId[workspaceId]?.appointments ?? [],
     clientRows: wantsClients ? buildClientRows(clientsEntry?.clients ?? [], clientsEntry?.payments ?? {}, invoices, today) : [],
   }
+}
+
+/** The month forecast, the same way Home's "This month" works it out: the
+ * last 90 days of shifts plus this month. */
+async function loadForecast(workspaceId: string, includePersonalCash: boolean, timeZone: string | null): Promise<MonthForecast> {
+  const zone = timeZone || "America/Los_Angeles"
+  const now = DateTime.now().setZone(zone)
+  const day = now.startOf("day")
+  const lookback = day.minus({ days: FORECAST_LOOKBACK_DAYS - 1 })
+  const monthStart = day.startOf("month")
+  const start = (lookback < monthStart ? lookback : monthStart).toISODate()!
+  const entries = await loadEntries(workspaceId, start, day.endOf("month").toISODate()!)
+  return forecastMonth(entries, { includePersonalCash, timeZone: zone, now })
 }
 
 async function loadEntries(workspaceId: string, start: string, end: string): Promise<EntryType[]> {

@@ -60,6 +60,13 @@ export const W2HoursGoal = z.object({
   targetAvgHoursPerWeek: z.coerce.number().positive(),
 })
 
+// "tips" = card tips + reported cash tips; "sales" needs the sales box
+// (feature 2) and is ignored until a shift has sales.
+export const TipOutRule = z.object({
+  basis: z.enum(["tips", "sales"]),
+  percent: z.number().min(0).max(100),
+})
+
 export const W2Settings = z.object({
   // UI requires knowing which input mode to show
   workInputMode: z.enum(["enter_hours", "enter_in_out_times"]).optional(),
@@ -94,9 +101,24 @@ export const W2Settings = z.object({
   askUnreportedCash: z.boolean().optional(),
   includeUnreportedInUI: z.boolean().optional(),
 
+  // Tip-outs (tips handed to bussers, bar, host or a pool) and tips the
+  // worker got from others. Both off unless turned on. tipOutRule only
+  // pre-fills the shift's "Tipped out" box; the box stays editable.
+  askTipOut: z.boolean().optional(),
+  askTipIn: z.boolean().optional(),
+  tipOutRule: TipOutRule.nullable().optional(),
+
+  // Restaurant numbers per shift: sales (for tip %) and covers / guests.
+  // Off unless turned on; they never change pay or taxes.
+  askSales: z.boolean().optional(),
+  askCovers: z.boolean().optional(),
+
   autoTaxCalculation: z.boolean().optional(),
   taxProfile: z.any().nullable().optional(),
   incomeTargetPerPeriod: z.number().optional(),
+  // Optional monthly goal: Home's "This month" forecast compares with it
+  // (shared/monthForecast.ts checkGoal). Separate from the pay period goal.
+  incomeTargetPerMonth: z.number().optional(),
 
   // Pay period logic requires these to function
   payFrequency: z.enum(["weekly", "biweekly", "semi-monthly", "monthly"]).optional(),

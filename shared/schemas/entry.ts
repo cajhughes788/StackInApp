@@ -132,6 +132,15 @@ const W2Entry = z.object({
   tips: z.coerce.number().default(0),
   reportedCash: z.coerce.number().default(0),
   unreportedCash: z.coerce.number().default(0),
+  // Tips handed on to others, and tips received from others (tip pool,
+  // servers tipping out a bartender). Absent = $0, so older shifts are
+  // unchanged. What the worker keeps: see shared/tipOuts.ts.
+  tipOut: z.coerce.number().min(0).optional(),
+  tipIn: z.coerce.number().min(0).optional(),
+  // Restaurant numbers, only when the worker tracks them. Absent = not
+  // recorded (never counted as 0): see shared/restaurantNumbers.ts.
+  sales: z.coerce.number().min(0).optional(),
+  covers: z.coerce.number().int().min(0).optional(),
 
   breakDeduction: z.boolean().default(false),
   breakMinutes: z.coerce.number().default(0),
@@ -269,6 +278,10 @@ export const FieldSchemas = {
   "w2.tips": z.coerce.number().min(0),
   "w2.reportedCash": z.coerce.number().min(0),
   "w2.unreportedCash": z.coerce.number().min(0),
+  "w2.tipOut": z.coerce.number().min(0),
+  "w2.tipIn": z.coerce.number().min(0),
+  "w2.sales": z.coerce.number().min(0),
+  "w2.covers": z.coerce.number().int("Covers are a whole number").min(0),
 
   "w2.breakMinutes": z.coerce.number().min(0),
   "w2.breakDeduction": z.boolean(),

@@ -20,6 +20,12 @@ export type W2FormVisibility = {
   showTips: boolean
   showReportedCash: boolean
   showUnreportedCash: boolean
+  // Tip-outs and tips from others (settings askTipOut / askTipIn).
+  showTipOut: boolean
+  showTipIn: boolean
+  // Restaurant numbers (settings askSales / askCovers).
+  showSales: boolean
+  showCovers: boolean
 
   showBreakDeduction: boolean
   showCustomDeductions: boolean
@@ -76,6 +82,10 @@ export function resolveW2FormVisibility(
     showTips: isTipped && askCardTips,
     showReportedCash: isTipped && askReportedCash,
     showUnreportedCash: isTipped && askUnreportedCash,
+    showTipOut: isTipped && (settings?.askTipOut ?? false),
+    showTipIn: isTipped && (settings?.askTipIn ?? false),
+    showSales: isTipped && (settings?.askSales ?? false),
+    showCovers: isTipped && (settings?.askCovers ?? false),
 
     showBreakDeduction: usingHours,
     showCustomDeductions:
@@ -168,6 +178,12 @@ export type EntryGridVisibility =
       showTips: boolean
       showReportedCash: boolean
       showUnreportedCash: boolean
+      // Shifts with a tip-out / tips from others in this period.
+      showTipOut: boolean
+      showTipIn: boolean
+      // Shifts with sales / covers recorded in this period.
+      showSales: boolean
+      showCovers: boolean
       showHours: boolean
       showRate: boolean
       showDayTotal: true
@@ -226,6 +242,10 @@ export function resolveEntryGridVisibility(
       showTips: tipsUsed,
       showReportedCash: reportedUsed,
       showUnreportedCash: unreportedUsed,
+      showTipOut: entries.some((e) => (e.w2?.tipOut ?? 0) > 0),
+      showTipIn: entries.some((e) => (e.w2?.tipIn ?? 0) > 0),
+      showSales: entries.some((e) => (e.w2?.sales ?? 0) > 0),
+      showCovers: entries.some((e) => (e.w2?.covers ?? 0) > 0),
       showHours: hoursUsed,
       showRate: rateUsed,
       showDayTotal: true,

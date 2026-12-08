@@ -722,6 +722,72 @@
         "form": "expense",
         "hasDetails": true
       }
+    },
+    {
+      "ws": "w2",
+      "say": "How much will I make this month?",
+      "expect": {
+        "intent": "question",
+        "topic": "forecast",
+        "period": {
+          "kind": "this_month"
+        }
+      }
+    },
+    {
+      "ws": "w2",
+      "say": "what's this month looking like",
+      "expect": {
+        "intent": "question",
+        "topic": "forecast",
+        "period": {
+          "kind": "this_month"
+        }
+      }
+    },
+    {
+      "ws": "independent",
+      "say": "am I going to hit my goal this month",
+      "expect": {
+        "intent": "question",
+        "topic": "forecast",
+        "period": {
+          "kind": "this_month"
+        }
+      }
+    },
+    {
+      "ws": "w2",
+      "say": "how many more shifts do I need to hit my goal",
+      "expect": {
+        "intent": "question",
+        "topic": "forecast",
+        "period": {
+          "kind": "this_month"
+        }
+      }
+    },
+    {
+      "ws": "independent",
+      "say": "what am I on pace to make this month",
+      "expect": {
+        "intent": "question",
+        "topic": "forecast",
+        "period": {
+          "kind": "this_month"
+        }
+      }
+    },
+    {
+      "ws": "w2",
+      "say": "how much have I made this month",
+      "expect": {
+        "intent": "question",
+        "topic": "income",
+        "period": {
+          "kind": "this_month"
+        }
+      }
     }
   ]
 }

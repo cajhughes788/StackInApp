@@ -3,6 +3,7 @@ import {
   VOICE_AMOUNT_TARGETS,
   VOICE_SPLIT_CATEGORIES,
   VoiceEntryResultSchema,
+  isShiftNumberTarget,
   type VoiceEntryRequest,
   type VoiceEntryResult,
 } from "@shared/voiceEntry"
@@ -67,6 +68,10 @@ const FIELD_HELP: Record<(typeof VOICE_AMOUNT_TARGETS)[number], string> = {
   cashTips: "tips paid in cash",
   cardTips: "credit card tips from the job",
   reportedCash: "cash tips the person reports to their employer",
+  tipOut: "tips the person handed on to others: bussers, the bar, the host, a tip pool ('tipped out 25', 'tip-out was 30', 'gave the busser 15')",
+  tipIn: "tips other people shared with the person ('got 40 from the servers', 'my cut of the pool was 60', 'tipped in 25')",
+  sales: "the shift's total sales: what their tables or section rang up, not money they made ('sold 1,200', 'sales were 1.8k', 'rang up 950', 'did 2 grand in sales')",
+  covers: "how many guests they served, a count, not money ('8 covers', 'had 32 guests', 'served 40 people')",
   personalCash: "cash the person keeps off the books (only when they clearly say so, e.g. 'personal cash' or 'unreported')",
   tipsUnsure: "tips, when nothing says how they were paid and more than one tips field fits",
   unsure: "an amount with nothing saying what it was (e.g. 'made 270')",
@@ -88,6 +93,8 @@ const SYSTEM_PROMPT = [
   "- A payment word alone is enough: on a self-employed form '300 cash', 'yesterday 180 cash' or 'two seventy in cash' = cashSales, '1.2k card' or 'on Square' = posSales, 'Venmo 85' = venmo. On a W-2 form, cash with no other word = 'unsure' (whether they report it is their call). Use personalCash only when they say personal, unreported or off the books.",
   "- When they say part of one payment was tips ('Venmo 60, and 15 of it was tips'), split that one payment: the tips part with category 'tips' and the rest (60 − 15 = 45) with category null. Never list the whole 60 and the 15 both — that would count the 15 twice. This is the only time you subtract.",
   "- 'tips' with only one tips field on the form goes to that field.",
+  "- Tip-outs (W-2): what they handed on to others = tipOut; tips others shared with them = tipIn. List them as their own amounts, never subtracted from or added to the tips ('180 in card tips, tipped out 25' = cardTips 180 and tipOut 25). A tip-out or tip-in is never 'unsure' or 'tipsUnsure'.",
+  "- Sales and covers (W-2) are numbers about the shift, not money they made: sales only when they say sales, sold or rang up ('sold 1,200, 8 covers' = sales 1200 and covers 8); covers when they say covers, guests or people served. 'Made 270' is still 'unsure'. Never 'unsure' or 'tipsUnsure', never added to or subtracted from tips, and when the form has no sales or covers field, leave them out of amounts.",
   "- notes: a short note only when they give extra detail worth keeping (a client name, what the work was). Otherwise null.",
   "- isEntry: false when the words aren't about logging money or work at all.",
   "- remove: [] unless they're fixing the form (below).",
@@ -277,9 +284,11 @@ export async function parseVoiceEntryWith(
   return {
     ...result,
     positionId: result.positionId && positionIds.has(result.positionId) ? result.positionId : null,
-    amounts: result.amounts.map((item) =>
-      allowed.has(item.target) ? item : { ...item, target: "unsure" as const, category: null }
-    ),
+    // Sales or covers the form has no box for are dropped: they aren't money
+    // to place somewhere else.
+    amounts: result.amounts
+      .filter((item) => allowed.has(item.target) || !isShiftNumberTarget(item.target))
+      .map((item) => (allowed.has(item.target) ? item : { ...item, target: "unsure" as const, category: null })),
     // Only a fix can take amounts off, and only ones this form has.
     // ("unsure" isn't a box, so there's nothing to take off.)
     remove: request.current

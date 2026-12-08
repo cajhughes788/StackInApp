@@ -6,14 +6,17 @@
 
 import type { EntryFormVisibility } from "@shared/entryVisibility"
 import type { IncomeCategory } from "@shared/schemas/entry"
-import type { VoiceAmountTarget, VoiceEntryCurrent, VoiceEntryResult } from "@shared/voiceEntry"
+import { isShiftNumberTarget, type VoiceAmountTarget, type VoiceEntryCurrent, type VoiceEntryResult } from "@shared/voiceEntry"
 import { getSplitCategories, paymentCategoryConfig } from "@/lib/incomeBreakdown"
 
 export const VOICE_SOURCE_FIELDS = ["venmo", "appleCash", "zelle", "checks", "cashApp", "posSales", "cashSales"] as const
 export type VoiceSourceField = (typeof VOICE_SOURCE_FIELDS)[number]
 // The form's own keys: payment sources, POS/cash tips on top of sales,
 // W-2 card tips ("tips") and reported cash, and personal cash (both).
-export type VoiceAmountField = VoiceSourceField | "posTips" | "cashTips" | "tips" | "reportedCash" | "unreportedCash"
+// tipOut / tipIn: W-2 tip-outs and tips from others (shared/tipOuts.ts).
+// sales / covers: W-2 shift numbers for tip % (shared/restaurantNumbers.ts);
+// covers is a count, not money.
+export type VoiceAmountField = VoiceSourceField | "posTips" | "cashTips" | "tips" | "reportedCash" | "unreportedCash" | "tipOut" | "tipIn" | "sales" | "covers"
 
 export type VoiceAmountPlacement = {
   field: VoiceAmountField
@@ -115,6 +118,10 @@ export function voiceFieldsFor(visibility: EntryFormVisibility, tipsEnabled: boo
     if (visibility.showTips) fields.push("cardTips")
     if (visibility.showReportedCash) fields.push("reportedCash")
     if (visibility.showUnreportedCash) fields.push("personalCash")
+    if (visibility.showTipOut) fields.push("tipOut")
+    if (visibility.showTipIn) fields.push("tipIn")
+    if (visibility.showSales) fields.push("sales")
+    if (visibility.showCovers) fields.push("covers")
     return fields
   }
   const fields: VoiceAmountTarget[] = VOICE_SOURCE_FIELDS.filter((field) => sourceShown(visibility, field))
@@ -129,6 +136,10 @@ function optionLabel(placement: VoiceAmountPlacement, visibility: EntryFormVisib
   if (field === "tips") return "Card tips"
   if (field === "reportedCash") return "Reported cash"
   if (field === "unreportedCash") return "Personal cash"
+  if (field === "tipOut") return "Tipped out"
+  if (field === "tipIn") return "Tips from others"
+  if (field === "sales") return "Sales"
+  if (field === "covers") return "Covers"
   if (field === "posTips") return "Card tips"
   if (field === "cashTips") return "Cash tips"
   const label = field === "posSales" ? "Card / POS" : paymentCategoryConfig[field].label
@@ -169,7 +180,9 @@ function placementFor(target: VoiceAmountTarget, category: IncomeCategory | null
   if (!fields.includes(target)) return null
   if (target === "cardTips") return { field: "tips", category: null }
   if (target === "personalCash") return { field: "unreportedCash", category: null }
-  if (target === "reportedCash" || target === "posTips" || target === "cashTips") return { field: target, category: null }
+  if (target === "reportedCash" || target === "posTips" || target === "cashTips" || target === "tipOut" || target === "tipIn" || target === "sales" || target === "covers") {
+    return { field: target, category: null }
+  }
   if (isSourceField(target)) {
     if (!isSplitSource(target) || !category) return { field: target, category: null }
     const allowed = getSplitCategories(target, tipsEnabled)
@@ -229,6 +242,8 @@ export function planVoiceFill(result: VoiceEntryResult, ctx: VoiceFillContext): 
     let placement = item.target === "unsure" || item.target === "tipsUnsure"
       ? null
       : placementFor(item.target, item.category, ctx)
+    // Sales or covers with no box on this form: not money to place elsewhere.
+    if (!placement && isShiftNumberTarget(item.target)) return
     if (!placement) {
       const options = optionsFor(item.target === "tipsUnsure", ctx)
       if (options.length === 1) {
@@ -252,7 +267,8 @@ export function planVoiceFill(result: VoiceEntryResult, ctx: VoiceFillContext): 
     }
     const key = `${placement.field}:${placement.category ?? ""}`
     const existing = placed.get(key)
-    placed.set(key, { ...placement, amount: Math.round(((existing?.amount ?? 0) + item.amount) * 100) / 100 })
+    const total = (existing?.amount ?? 0) + item.amount
+    placed.set(key, { ...placement, amount: placement.field === "covers" ? Math.round(total) : Math.round(total * 100) / 100 })
   })
 
   const notes = visibility.showNotes && result.notes ? result.notes : null
@@ -327,6 +343,10 @@ export function voiceHintsFor(visibility: EntryFormVisibility, tipsEnabled: bool
     if (visibility.showReportedCash) hints.add("reported cash").add("cash tips")
     if (visibility.showUnreportedCash) hints.add("personal cash")
     if (visibility.showInOutTimes) hints.add("clocked in").add("clocked out")
+    if (visibility.showTipOut) hints.add("tipped out").add("tip out").add("busser")
+    if (visibility.showTipIn) hints.add("tipped in").add("tip pool")
+    if (visibility.showSales) hints.add("sales").add("sold").add("rang up")
+    if (visibility.showCovers) hints.add("covers").add("guests")
   } else {
     const names: Record<VoiceSourceField, string[]> = {
       venmo: ["Venmo"],

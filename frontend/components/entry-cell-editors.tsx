@@ -82,7 +82,8 @@ export function displayMoneyValue(value: number | undefined, prefix = "", decima
     if (typeof value !== "number" || Math.abs(value) < 0.0001) {
         return "--";
     }
-    return prefix + value.toFixed(decimals);
+    // Thousands commas, like the totals row ("$1,200.00", not "$1200.00").
+    return prefix + value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 export function displayNumberValue(value: number | undefined, decimals = 2) {
     if (typeof value !== "number" || Math.abs(value) < 0.0001) {

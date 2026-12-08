@@ -44,6 +44,13 @@ export default function W2SettingsSection({ data, isInitialSetup = false, onChan
     useEffect(() => {
         setLocal(data ?? {});
     }, [data]);
+    // Typed text for the tip-out percent, so "3." or a cleared box can be
+    // typed without the saved number snapping back mid-edit.
+    const [tipOutPercentText, setTipOutPercentText] = useState(() => formatPercent(data?.tipOutRule?.percent));
+    const savedTipOutPercent = data?.tipOutRule?.percent;
+    useEffect(() => {
+        setTipOutPercentText((text) => (Number(text) === (savedTipOutPercent ?? 0) && text.trim() !== "" ? text : formatPercent(savedTipOutPercent)));
+    }, [savedTipOutPercent]);
     useEffect(() => {
         if (!activeWorkspaceId)
             return;
@@ -86,9 +93,9 @@ export default function W2SettingsSection({ data, isInitialSetup = false, onChan
     return (<div className="space-y-5">
       <Card>
         <CardHeader>
-          <CardTitle>Pay period goal</CardTitle>
+          <CardTitle>Income goals</CardTitle>
           <SetupHint show={isInitialSetup} step={1}>
-            Optional: what you want to earn each pay period. Home shows your progress.
+            Optional: what you want to earn each pay period or month. Home shows your progress.
           </SetupHint>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -101,6 +108,16 @@ export default function W2SettingsSection({ data, isInitialSetup = false, onChan
         }}/>
           <p className="text-sm text-muted-foreground">
             Your home screen shows each pay period’s gross pay as a % of this goal.
+          </p>
+          <Label htmlFor="incomeTargetPerMonth" className="block pt-4">Income goal per month ($)</Label>
+          <Input id="incomeTargetPerMonth" type="number" step="0.01" min="0" placeholder="Optional" value={local.incomeTargetPerMonth ?? ""} onChange={(e) => {
+            const raw = e.target.value;
+            if (raw === "")
+                return update("incomeTargetPerMonth", undefined, "deferred");
+            update("incomeTargetPerMonth", Number(raw), "deferred");
+        }}/>
+          <p className="text-sm text-muted-foreground">
+            Home estimates your month from your usual shifts and shows how close it gets to this goal.
           </p>
         </CardContent>
       </Card>
@@ -440,6 +457,99 @@ export default function W2SettingsSection({ data, isInitialSetup = false, onChan
                   <Switch id="includeUnreportedInUI" checked={local.includeUnreportedInUI ?? false} // FIX
              onCheckedChange={(v) => update("includeUnreportedInUI", v, "immediate")}/>
                 </div>)}
+
+              {/* Restaurant numbers: sales (tip %) and covers */}
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <Label htmlFor="askSales">Sales</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Your sales for the shift, to see your tip %.
+                  </p>
+                </div>
+                <Switch id="askSales" checked={local.askSales ?? false} onCheckedChange={(v) => update("askSales", v, "immediate")}/>
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <Label htmlFor="askCovers">Covers</Label>
+                  <p className="text-xs text-muted-foreground">
+                    How many guests you served, to see your tips per guest.
+                  </p>
+                </div>
+                <Switch id="askCovers" checked={local.askCovers ?? false} onCheckedChange={(v) => update("askCovers", v, "immediate")}/>
+              </div>
+
+              {/* Tip-outs */}
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <Label htmlFor="askTipOut">Tip-outs</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Tips you hand to bussers, the bar, the host or a tip pool.
+                    They come out of what you keep.
+                  </p>
+                </div>
+                <Switch id="askTipOut" checked={local.askTipOut ?? false} onCheckedChange={(v) => update("askTipOut", v, "immediate")}/>
+              </div>
+
+              {local.askTipOut && (<div className="space-y-2 pl-2">
+                  <div className="flex items-center justify-between gap-4">
+                    <Label htmlFor="tipOutRule" className="font-normal">
+                      Fill in the tip-out for me
+                    </Label>
+                    <select id="tipOutRule" className="border rounded-md px-2 py-1 text-sm bg-background" value={local.tipOutRule ? local.tipOutRule.basis : "none"} onChange={(e) => {
+                    const basis = e.target.value;
+                    if (basis === "none") {
+                        update("tipOutRule", null, "immediate");
+                        setTipOutPercentText("");
+                        return;
+                    }
+                    update("tipOutRule", { basis: basis as "tips" | "sales", percent: local.tipOutRule?.percent ?? 0 }, "immediate");
+                }}>
+                      <option value="none">No, I'll type it</option>
+                      <option value="tips">A % of my tips</option>
+                      {/* Needs the Sales box; kept while chosen so the picker never shows blank. */}
+                      {(local.askSales || local.tipOutRule?.basis === "sales") && (<option value="sales">A % of my sales</option>)}
+                    </select>
+                  </div>
+
+                  {local.tipOutRule && (<div className="flex items-center justify-between gap-4">
+                      <Label htmlFor="tipOutPercent" className="font-normal">
+                        Percent
+                      </Label>
+                      <div className="flex items-center gap-1">
+                        <Input id="tipOutPercent" type="number" inputMode="decimal" step="0.1" min={0} max={100} placeholder="0" className="w-20 text-right" value={tipOutPercentText} onChange={(e) => {
+                        const text = e.target.value;
+                        setTipOutPercentText(text);
+                        const n = Number(text);
+                        if (text.trim() === "" || !Number.isFinite(n))
+                            return;
+                        const percent = Math.min(Math.max(n, 0), 100);
+                        update("tipOutRule", { basis: local.tipOutRule!.basis, percent }, "deferred");
+                    }} onBlur={() => setTipOutPercentText(formatPercent(local.tipOutRule?.percent))}/>
+                        <span className="text-sm text-muted-foreground">%</span>
+                      </div>
+                    </div>)}
+
+                  {local.tipOutRule && (<p className="text-xs text-muted-foreground">
+                      {local.tipOutRule.basis === "sales" && !local.askSales
+                        ? "Turn on Sales above so there's a sales amount to work from."
+                        : (local.tipOutRule.percent ?? 0) > 0
+                        ? `Each shift's tip-out starts at ${formatPercent(local.tipOutRule.percent)}% of your ${local.tipOutRule.basis === "sales" ? "sales" : "card and cash tips"}. You can always change it.`
+                        : "Enter a percent to have each shift's tip-out filled in."}
+                    </p>)}
+                </div>)}
+
+              {/* Tips from others */}
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <Label htmlFor="askTipIn">Tips you get from others</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Tips shared with you, like a tip pool or servers tipping out
+                    the bar. They add to what you keep.
+                  </p>
+                </div>
+                <Switch id="askTipIn" checked={local.askTipIn ?? false} onCheckedChange={(v) => update("askTipIn", v, "immediate")}/>
+              </div>
             </div>)}
         </CardContent>
       </Card>
@@ -547,4 +657,11 @@ export default function W2SettingsSection({ data, isInitialSetup = false, onChan
         </CardContent>
       </Card>
     </div>);
+}
+
+/** 3 → "3", 2.5 → "2.5"; blank when there's no percent yet. */
+function formatPercent(percent: number | null | undefined): string {
+    if (percent == null || !(percent > 0))
+        return "";
+    return String(Math.round(percent * 100) / 100);
 }

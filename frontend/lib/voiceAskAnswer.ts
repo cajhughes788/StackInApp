@@ -12,6 +12,8 @@
 
 import { computeIncomeGaugeForEntries } from "@shared/computeIncomeGauge"
 import { sumIndependentUnreportedCash } from "@shared/allIncome"
+import { getKeptTips } from "@shared/tipOuts"
+import { checkGoal, FORECAST_MIN_DAYS, FORECAST_MIN_SHIFTS, weekdayName as shortWeekday, type MonthForecast } from "@shared/monthForecast"
 import { appointmentStatus } from "@shared/appointments"
 import { clientKey, type ClientRow } from "@shared/clients"
 import { invoiceBalanceDue, invoiceDueNow } from "@shared/invoicePayments"
@@ -126,6 +128,7 @@ const DEFAULT_PERIOD: Partial<Record<VoiceAskTopic, VoiceAskPeriod["kind"]>> = {
   expenses: "this_month",
   profit: "this_month",
   compare_income: "this_month",
+  forecast: "this_month",
   appointments: "today",
   client_paid: "this_year",
 }
@@ -231,6 +234,9 @@ export type AskData = {
   invoices: InvoiceType[]
   appointments: AppointmentType[]
   clientRows: ClientRow[]
+  // "forecast" only: this month's estimate and the monthly goal, if set.
+  forecast?: MonthForecast | null
+  monthlyGoal?: number | null
 }
 
 export function incomeFor(data: AskData, range: { start: string; end: string }): number {
@@ -244,7 +250,8 @@ export function incomeFor(data: AskData, range: { start: string; end: string }):
 
 export function tipsFor(data: AskData, range: { start: string; end: string }): number {
   if (data.workspaceType === "w2") {
-    return round2(data.entries.filter((entry) => inRange(entry.date, range)).reduce((sum, entry) => sum + Number(entry.w2?.tips ?? 0), 0))
+    // Tips kept: card + reported cash tips, after tip-outs (shared/tipOuts.ts).
+    return round2(data.entries.filter((entry) => inRange(entry.date, range)).reduce((sum, entry) => sum + getKeptTips(entry), 0))
   }
   return statementIncome(data.statements, range, "tips")
 }
@@ -538,6 +545,8 @@ export function answerQuestion(result: VoiceAskResult, data: AskData): AskAnswer
   }
 
   switch (topic) {
+    case "forecast":
+      return answerForecast(range, data)
     case "income": {
       const total = incomeFor(data, range)
       const verb = range.end < today ? "You made" : "You've made"
@@ -731,6 +740,47 @@ function weekdayName(date: string): string {
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+/** "How much will I make this month?": the weekday-by-weekday estimate Home
+ * shows (shared/monthForecast.ts), and the monthly goal check when one is set. */
+export function answerForecast(range: DateRange, data: AskData): AskAnswer {
+  const link: AskLink = { label: "Show me", href: "/app/home" }
+  if (range.kind !== "this_month") {
+    return answer("I can only estimate this month for now. Ask \u201chow much will I make this month?\u201d", {
+      speak: "I can only estimate this month for now.",
+    })
+  }
+  const forecast = data.forecast
+  if (!forecast) return answer("I couldn't work out this month's estimate. Try again in a moment.")
+  if (forecast.confidence === "low") {
+    return answer(
+      `You've made ${money(forecast.soFar)} so far this month. I need ${FORECAST_MIN_SHIFTS} shifts on at least ${FORECAST_MIN_DAYS} days before I can estimate the rest.`,
+      { link }
+    )
+  }
+  const details = [
+    `So far: ${money(forecast.soFar)}`,
+    `Rest of month (est.): ${money(forecast.rest)}`,
+    `${capitalize(forecast.confidence)} confidence, from ${forecast.weeksOfHistory >= 2 ? `your last ${forecast.weeksOfHistory} weeks of shifts` : "your shifts so far"}, by weekday.`,
+  ]
+  const lead = `About ${money(Math.round(forecast.total))} this month: ${money(forecast.soFar)} so far and about ${money(Math.round(forecast.rest))} more.`
+  const goal = data.monthlyGoal ?? null
+  const check = checkGoal(forecast, goal)
+  if (!check || !goal) return answer(lead, { details, link })
+  if (check.onTrack) {
+    return answer(`${lead} That reaches your ${money(goal)} goal.`, { details, link })
+  }
+  const shortText = `That's ${money(Math.round(check.shortBy))} short of your ${money(goal)} goal`
+  const shifts = check.moreShifts > 0 ? `: about ${check.moreShifts} more ${check.moreShifts === 1 ? "shift" : "shifts"}` : ""
+  const days = (names: string[]) => (names.length > 0 ? ` Your best days: ${names.join(" and ")}.` : "")
+  return answer(`${lead} ${shortText}${shifts}.${days(check.bestDays.map(shortWeekday))}`, {
+    speak: `${lead} ${shortText}${shifts}.${days(check.bestDays.map((day) => FULL_WEEKDAY[day - 1]))}`,
+    details,
+    link,
+  })
+}
+
+const FULL_WEEKDAY = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 export const EXAMPLE_QUESTIONS = ["How much did I make this week?", "Who owes me?", "What's on tomorrow?"]
 

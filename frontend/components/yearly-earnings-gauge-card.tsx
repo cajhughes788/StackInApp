@@ -7,11 +7,12 @@ import {
   ChevronDown,
   Clock3,
   CreditCard,
+  HandCoins,
   type LucideIcon,
 } from "lucide-react"
 import { formatCurrency } from "@/lib/helpers"
 
-type SegmentId = "hourly" | "cash" | "card"
+type SegmentId = "hourly" | "cash" | "card" | "tipIn"
 
 type SegmentDefinition = {
   id: SegmentId
@@ -31,7 +32,14 @@ type YearlyEarningsGaugeCardProps = {
     hourly: number
     cash: number
     card: number
+    // Tips other people shared with the worker (tip pool, servers tipping
+    // out the bar). Optional so older callers keep working.
+    tipIn?: number
   }
+  // Tips handed on to others. The segments show what was made; totalGross
+  // is what was kept (made − tipOut), so the ring's shares use the segment
+  // sum while the headline shows totalGross.
+  tipOut?: number
   cashBreakdown: {
     reported: number
     unreported: number
@@ -83,6 +91,7 @@ export default function YearlyEarningsGaugeCard({
   totalGross,
   payPeriods,
   breakdown,
+  tipOut = 0,
   cashBreakdown,
   avgPerHour,
 }: YearlyEarningsGaugeCardProps) {
@@ -118,8 +127,17 @@ export default function YearlyEarningsGaugeCard({
         icon: CreditCard,
         note: "Card tip earnings",
       },
+      {
+        id: "tipIn",
+        label: "From others",
+        value: breakdown.tipIn ?? 0,
+        color: "#7C3AED",
+        iconColor: "#7C3AED",
+        icon: HandCoins,
+        note: "Tips shared with you by others",
+      },
     ],
-    [breakdown.card, breakdown.cash, breakdown.hourly]
+    [breakdown.card, breakdown.cash, breakdown.hourly, breakdown.tipIn]
   )
 
   const activeSegments = useMemo(
@@ -141,8 +159,14 @@ export default function YearlyEarningsGaugeCard({
     }
   }, [activeSegments, defaultSelectedId, selectedId])
 
+  // Shares of everything made. Equals totalGross when nothing was tipped out.
+  const segmentTotal = useMemo(
+    () => activeSegments.reduce((sum, segment) => sum + segment.value, 0),
+    [activeSegments]
+  )
+
   const arcSegments = useMemo<ArcSegment[]>(() => {
-    if (totalGross <= 0 || activeSegments.length === 0) {
+    if (segmentTotal <= 0 || activeSegments.length === 0) {
       return []
     }
 
@@ -152,7 +176,7 @@ export default function YearlyEarningsGaugeCard({
     let currentStart = START_ANGLE
 
     return activeSegments.map((segment) => {
-      const percentage = segment.value / totalGross
+      const percentage = segment.value / segmentTotal
       const sweep = percentage * availableAngle
       const start = currentStart
       const end = currentStart + sweep
@@ -164,7 +188,7 @@ export default function YearlyEarningsGaugeCard({
         path: describeArc(CENTER, CENTER, RADIUS, start, end),
       }
     })
-  }, [activeSegments, totalGross])
+  }, [activeSegments, segmentTotal])
 
   const selectedSegment =
     selectedId != null
@@ -178,8 +202,8 @@ export default function YearlyEarningsGaugeCard({
   const centerColor = focusedSegment.iconColor
   const SelectedIcon = selectedSegment?.icon
   const selectedPercentage =
-    selectedSegment && totalGross > 0
-      ? `${Math.round((selectedSegment.value / totalGross) * 100)}%`
+    selectedSegment && segmentTotal > 0
+      ? `${Math.round((selectedSegment.value / segmentTotal) * 100)}%`
       : null
 
   return (
@@ -387,6 +411,11 @@ export default function YearlyEarningsGaugeCard({
                     <div className="mt-1.5 text-[clamp(1.85rem,4vw,2.45rem)] font-semibold tabular-nums leading-none text-foreground">
                       {formatCurrency(totalGross)}
                     </div>
+                    {tipOut > 0 ? (
+                      <div className="mt-2 text-sm text-muted-foreground">
+                        After {formatCurrency(tipOut)} tipped out.
+                      </div>
+                    ) : null}
                     <div className="mt-2 text-sm text-muted-foreground">
                       {selectedSegment
                         ? `Across ${payPeriods} ${payPeriods === 1 ? "pay period" : "pay periods"} this year.`

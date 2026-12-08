@@ -2,6 +2,7 @@ import {
   getIndependentCategorizedIncomeTotals,
 } from "./independentIncome"
 import { computeWorkTime } from "./computeWorkTime"
+import { keptTipsFrom } from "./tipOuts"
 
 // ------------------------------------------------------------
 // computeEntry (NEW — supports W-2 + Independent)
@@ -15,7 +16,7 @@ import { computeWorkTime } from "./computeWorkTime"
 //     • tips, reportedCash, unreportedCash
 //     • break deduction
 //     • custom deductions
-//     • dayTotal = hours*rate + tips + reportedCash (+ optional unreportedCash for UI)
+//     • dayTotal = hours*rate + tips + reportedCash − tipOut + tipIn (+ optional unreportedCash for UI)
 //     • taxableTotal excludes unreported cash
 //
 //   INDEPENDENT ENTRY:
@@ -48,8 +49,6 @@ export function computeEntry(entry: any, settings: any) {
     const {
       hours,
       rate = 0,
-      tips = 0,
-      reportedCash = 0,
       unreportedCash = 0,
       breakDeduction = false,
       breakMinutes,
@@ -90,11 +89,10 @@ export function computeEntry(entry: any, settings: any) {
     // stays as an informational value and must NOT be subtracted again.
     const hourlyPay = paidHours * rate
 
-    // W2 Day Total (gross)
-    const dayTotal =
-      hourlyPay +
-      (Number(tips) || 0) +
-      (Number(reportedCash) || 0)
+    // W2 Day Total (gross): hourly pay + the tips the worker keeps — card
+    // and reported cash tips, less any tip-out, plus tips from others
+    // (shared/tipOuts.ts). Without tip-outs: hourlyPay + tips + reportedCash.
+    const dayTotal = hourlyPay + keptTipsFrom(w2)
 
     // W2 Taxable Total
     const taxableTotal = Math.max(

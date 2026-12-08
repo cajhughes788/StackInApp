@@ -168,7 +168,14 @@ export default function Ask521({
 
       if (result.intent === "question" && result.topic) {
         setPhase("checking")
-        const data = await loadAskData(result, { workspaceId, workspaceType, includeUnreported, today })
+        const data = await loadAskData(result, {
+          workspaceId,
+          workspaceType,
+          includeUnreported,
+          today,
+          timeZone: settings?.common?.timeZone ?? null,
+          monthlyGoal: (workspaceType === "w2" ? settings?.w2?.incomeTargetPerMonth : settings?.independent?.incomeTargetPerMonth) ?? null,
+        })
         if (run !== runRef.current) return
         show(answerQuestion(result, data))
         return

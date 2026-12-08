@@ -24,6 +24,9 @@ import { TotalCardSkeleton } from "@/components/loading-skeletons";
 import Expand from "@/components/expand";
 import PeriodSelector from "@/components/period-selector";
 import { getEntryGross } from "@shared/entryPay";
+import { useSelectedPeriod } from "@/lib/stores/usePeriodSelectionStore";
+import { useMonthForecast } from "@/lib/useMonthForecast";
+import { MonthForecastBlock } from "@/components/month-forecast-block";
 export default function IncomeGauge() {
     const workspaceState = useWorkspaceStore((s) => s.state);
     const activeWorkspace = workspaceState.status === "ready"
@@ -46,6 +49,16 @@ export default function IncomeGauge() {
     const [previewMessage, setPreviewMessage] = useState<string | null>(null);
     const previewRef = useRef<HTMLDivElement | null>(null);
     const [detailsOpen, setDetailsOpen] = useState(false);
+    // This month, estimated weekday by weekday: only while the current pay
+    // period is on screen (a picked past period is in the selection store).
+    const selectedPeriod = useSelectedPeriod(activeWorkspaceId);
+    const { forecast } = useMonthForecast(activeWorkspaceId, {
+        includePersonalCash: activeWorkspace?.type === "w2"
+            ? settings?.w2?.includeUnreportedInUI ?? false
+            : settings?.independent?.includeUnreportedInUI ?? false,
+        timeZone: settings?.common?.timeZone,
+        enabled: selectedPeriod === null,
+    });
     // ------------------------------------------------------------
     // Compute income gauge totals across entries
     // ------------------------------------------------------------
@@ -206,6 +219,7 @@ export default function IncomeGauge() {
                 <span>Goal {formatCurrency(targetIncome)}</span>
               </div>
             </div>) : null}
+          {forecast ? <MonthForecastBlock forecast={forecast} goal={activeWorkspace.type === "w2" ? settings?.w2?.incomeTargetPerMonth ?? null : null}/> : null}
           <dl className="grid grid-cols-3 divide-x divide-border/70 rounded-2xl bg-muted py-3 text-center">
             <div className="flex flex-col-reverse">
               <dt className="text-xs text-muted-foreground">Days worked</dt>

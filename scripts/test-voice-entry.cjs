@@ -176,6 +176,67 @@ test("W-2 card tips go straight to Card tips", () => {
   assert.deepEqual(plan.amounts, [{ field: "tips", category: null, amount: 40 }]);
 });
 
+test("W-2 tip-outs and tips from others land in their own boxes", () => {
+  const tipped = { ...w2InOut, showTipOut: true, showTipIn: true };
+  assert.deepEqual(voiceFieldsFor(tipped, false), ["cardTips", "reportedCash", "tipOut", "tipIn"]);
+  const plan = planVoiceFill(
+    reply({ amounts: [
+      { target: "cardTips", category: null, amount: 180 },
+      { target: "tipOut", category: null, amount: 25 },
+      { target: "tipIn", category: null, amount: 40 },
+    ] }),
+    ctx(tipped)
+  );
+  assert.deepEqual(plan.amounts, [
+    { field: "tips", category: null, amount: 180 },
+    { field: "tipOut", category: null, amount: 25 },
+    { field: "tipIn", category: null, amount: 40 },
+  ]);
+  assert.equal(plan.questions.length, 0);
+  assert.deepEqual(planVoiceFill(reply({ remove: ["tipOut"] }), ctx(tipped)).cleared, ["tipOut"]);
+  // Switched off: a said tip-out becomes a question, never a hidden value.
+  const off = planVoiceFill(reply({ amounts: [{ target: "tipOut", category: null, amount: 25 }] }), ctx(w2InOut));
+  assert.equal(off.amounts.length, 0);
+  assert.equal(off.questions.length, 1);
+  assert.ok(!off.questions[0].options.some((o) => o.field === "tipOut"));
+  const hints = voiceHintsFor(tipped, false);
+  assert.ok(hints.includes("tipped out") && hints.includes("tip pool"));
+});
+
+test("W-2 sales and covers land in their own boxes; covers are whole", () => {
+  const restaurant = { ...w2InOut, showSales: true, showCovers: true };
+  assert.deepEqual(voiceFieldsFor(restaurant, false), ["cardTips", "reportedCash", "sales", "covers"]);
+  const plan = planVoiceFill(
+    reply({ amounts: [
+      { target: "sales", category: null, amount: 1200 },
+      { target: "covers", category: null, amount: 8 },
+      { target: "covers", category: null, amount: 2.4 },
+      { target: "cardTips", category: null, amount: 180 },
+    ] }),
+    ctx(restaurant)
+  );
+  assert.deepEqual(plan.amounts, [
+    { field: "sales", category: null, amount: 1200 },
+    { field: "covers", category: null, amount: 10 },
+    { field: "tips", category: null, amount: 180 },
+  ]);
+  assert.equal(plan.questions.length, 0);
+  assert.deepEqual(planVoiceFill(reply({ remove: ["sales"] }), ctx(restaurant)).cleared, ["sales"]);
+  // Boxes switched off: sales and covers are dropped quietly, never asked about as money.
+  const off = planVoiceFill(
+    reply({ amounts: [
+      { target: "sales", category: null, amount: 1200 },
+      { target: "covers", category: null, amount: 8 },
+    ] }),
+    ctx(w2InOut)
+  );
+  assert.equal(off.amounts.length, 0);
+  assert.equal(off.questions.length, 0);
+  assert.equal(off.skipped.length, 0);
+  const hints = voiceHintsFor(restaurant, false);
+  assert.ok(hints.includes("sales") && hints.includes("covers"));
+});
+
 test("independent: payment methods and tips land in their own fields", () => {
   const plan = planVoiceFill(
     reply({

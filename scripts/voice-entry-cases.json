@@ -56,6 +56,36 @@
         "personalCash"
       ],
       "positions": []
+    },
+    "w2_tipouts": {
+      "workspaceType": "w2",
+      "fields": [
+        "cardTips",
+        "reportedCash",
+        "tipOut",
+        "tipIn"
+      ],
+      "positions": [
+        {
+          "id": "pos_bar",
+          "title": "Bartender"
+        },
+        {
+          "id": "pos_server",
+          "title": "Server"
+        }
+      ]
+    },
+    "w2_restaurant": {
+      "workspaceType": "w2",
+      "fields": [
+        "cardTips",
+        "reportedCash",
+        "tipOut",
+        "sales",
+        "covers"
+      ],
+      "positions": []
     }
   },
   "cases": [
@@ -867,6 +897,250 @@
       },
       "expect": {
         "date": "2026-11-15"
+      }
+    },
+    {
+      "form": "w2_tipouts",
+      "say": "5 to 11, 180 in card tips, tipped out 25",
+      "expect": {
+        "inTime": "17:00",
+        "outTime": "23:00",
+        "amounts": [
+          {
+            "target": "cardTips",
+            "amount": 180
+          },
+          {
+            "target": "tipOut",
+            "amount": 25
+          }
+        ]
+      }
+    },
+    {
+      "form": "w2_tipouts",
+      "say": "made 210 on card and 60 cash tips, gave the busser 15 and the bar 10",
+      "expect": {
+        "amounts": [
+          {
+            "target": "cardTips",
+            "amount": 210
+          },
+          {
+            "target": "reportedCash",
+            "amount": 60
+          },
+          {
+            "target": "tipOut",
+            "amount": 15
+          },
+          {
+            "target": "tipOut",
+            "amount": 10
+          }
+        ]
+      }
+    },
+    {
+      "form": "w2_tipouts",
+      "say": "bartended tonight, 150 in card tips and the servers tipped me out 60",
+      "expect": {
+        "positionId": "pos_bar",
+        "amounts": [
+          {
+            "target": "cardTips",
+            "amount": 150
+          },
+          {
+            "target": "tipIn",
+            "amount": 60
+          }
+        ]
+      }
+    },
+    {
+      "form": "w2_tipouts",
+      "say": "yesterday my cut of the tip pool was 95",
+      "expect": {
+        "date": "2026-11-15",
+        "amounts": [
+          {
+            "target": "tipIn",
+            "amount": 95
+          }
+        ]
+      }
+    },
+    {
+      "form": "w2_tipouts",
+      "say": "tip out was 30",
+      "current": {
+        "date": null,
+        "inTime": "17:00",
+        "outTime": "23:00",
+        "hours": null,
+        "positionId": null,
+        "amounts": [
+          {
+            "target": "cardTips",
+            "category": null,
+            "amount": 180
+          },
+          {
+            "target": "tipOut",
+            "category": null,
+            "amount": 5.4
+          }
+        ]
+      },
+      "expect": {
+        "amounts": [
+          {
+            "target": "tipOut",
+            "amount": 30
+          }
+        ]
+      }
+    },
+    {
+      "form": "w2_tipouts",
+      "say": "no tip out today",
+      "current": {
+        "date": null,
+        "inTime": "17:00",
+        "outTime": "23:00",
+        "hours": null,
+        "positionId": null,
+        "amounts": [
+          {
+            "target": "cardTips",
+            "category": null,
+            "amount": 180
+          },
+          {
+            "target": "tipOut",
+            "category": null,
+            "amount": 5.4
+          }
+        ]
+      },
+      "expect": {
+        "remove": [
+          "tipOut"
+        ]
+      }
+    },
+    {
+      "form": "w2_restaurant",
+      "say": "sold 1,200, 8 covers, 180 in card tips",
+      "expect": {
+        "amounts": [
+          {
+            "target": "sales",
+            "amount": 1200
+          },
+          {
+            "target": "covers",
+            "amount": 8
+          },
+          {
+            "target": "cardTips",
+            "amount": 180
+          }
+        ]
+      }
+    },
+    {
+      "form": "w2_restaurant",
+      "say": "5 to 11, sales were 1.8k, had 32 guests, tipped out 54",
+      "expect": {
+        "inTime": "17:00",
+        "outTime": "23:00",
+        "amounts": [
+          {
+            "target": "sales",
+            "amount": 1800
+          },
+          {
+            "target": "covers",
+            "amount": 32
+          },
+          {
+            "target": "tipOut",
+            "amount": 54
+          }
+        ]
+      }
+    },
+    {
+      "form": "w2_restaurant",
+      "say": "rang up 950 and made 140 on card",
+      "expect": {
+        "amounts": [
+          {
+            "target": "sales",
+            "amount": 950
+          },
+          {
+            "target": "cardTips",
+            "amount": 140
+          }
+        ]
+      }
+    },
+    {
+      "form": "w2_restaurant",
+      "say": "made 270 today",
+      "expect": {
+        "amounts": [
+          {
+            "target": "unsure",
+            "amount": 270
+          }
+        ]
+      }
+    },
+    {
+      "form": "w2_restaurant",
+      "say": "sales were 2,100",
+      "current": {
+        "date": null,
+        "inTime": null,
+        "outTime": null,
+        "hours": null,
+        "positionId": null,
+        "amounts": [
+          {
+            "target": "sales",
+            "category": null,
+            "amount": 1200
+          },
+          {
+            "target": "cardTips",
+            "category": null,
+            "amount": 180
+          }
+        ]
+      },
+      "expect": {
+        "amounts": [
+          {
+            "target": "sales",
+            "amount": 2100
+          }
+        ]
+      }
+    },
+    {
+      "form": "w2_tipouts",
+      "say": "sold 1,200, 8 covers, 180 in card tips",
+      "expect": {
+        "amounts": [
+          {
+            "target": "cardTips",
+            "amount": 180
+          }
+        ]
       }
     }
   ]
