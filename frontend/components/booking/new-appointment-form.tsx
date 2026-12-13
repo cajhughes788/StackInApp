@@ -30,6 +30,7 @@ import {
   type BookingServicePick,
   type BookingVoiceQuestion,
 } from "@/lib/voiceBookingFill"
+import { VoicePauseHint, voiceDoneClass } from "@/components/voice-pause-hint"
 
 const LENGTHS = [15, 30, 45, 60, 75, 90, 120, 150, 180, 240]
 const BUFFERS = [0, 5, 10, 15, 30, 45, 60]
@@ -525,7 +526,7 @@ export function NewAppointmentForm({
             <Button
               type="button"
               size="icon"
-              className="size-10 shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90"
+              className={voiceDoneClass("size-10 shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90", speech.paused)}
               onClick={speech.done}
               aria-label="Stop and fill in"
             >
@@ -537,9 +538,9 @@ export function NewAppointmentForm({
               <span className="text-muted-foreground">Say it like &ldquo;Book Jenna Thursday at 2 for a cut.&rdquo;</span>
             )}
           </p>
-          <p className="text-xs text-muted-foreground">Tap the green button or pause when you&apos;re done.</p>
+          <VoicePauseHint paused={speech.paused} />
           <div className="flex gap-2">
-            <Button type="button" size="sm" className="rounded-full" onClick={speech.done} disabled={!speech.transcript}>
+            <Button type="button" size="sm" className={voiceDoneClass("rounded-full", speech.paused, "scale-105")} onClick={speech.done} disabled={!speech.transcript}>
               Done
             </Button>
             <Button type="button" size="sm" variant="ghost" className="rounded-full" onClick={speech.cancel}>

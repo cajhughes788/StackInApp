@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils"
 import { appointmentStatus, formatAppointmentDate, formatBookingTime } from "@shared/appointments"
 import { ONLINE_BOOKING_COUNT_DAYS, onlineBookingCounts } from "@shared/onlineBooking"
 import type { AppointmentStatus, AppointmentType } from "@shared/schemas/appointment"
+import { VoicePauseHint, voiceDoneClass } from "@/components/voice-pause-hint"
 
 type BookingView = "calendar" | "list"
 const VIEW_STORAGE_KEY = "521.bookingView"
@@ -265,7 +266,7 @@ function BookingPage() {
             <Button
               type="button"
               size="icon"
-              className="size-[52px] shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90"
+              className={voiceDoneClass("size-[52px] shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90", speech.paused)}
               onClick={speech.done}
               aria-label="Stop and work it out"
             >
@@ -300,9 +301,9 @@ function BookingPage() {
               </span>
             )}
           </p>
-          <p className="text-xs text-muted-foreground">Tap the green button or pause when you&apos;re done.</p>
+          <VoicePauseHint paused={speech.paused} />
           <div className="flex gap-2">
-            <Button type="button" size="sm" className="rounded-full" onClick={speech.done} disabled={!speech.transcript}>
+            <Button type="button" size="sm" className={voiceDoneClass("rounded-full", speech.paused, "scale-105")} onClick={speech.done} disabled={!speech.transcript}>
               Done
             </Button>
             <Button type="button" size="sm" variant="ghost" className="rounded-full" onClick={speech.cancel}>

@@ -29,6 +29,7 @@ import { speakAloud, stopSpeakingAloud } from "@/plugins/NativeSpeech"
 import { isVoiceLaunchAvailable } from "@/plugins/VoiceLaunch"
 import { buildClientRows } from "@shared/clients"
 import type { VoiceAskForm } from "@shared/voiceAsk"
+import { VoicePauseHint, voiceDoneClass } from "@/components/voice-pause-hint"
 
 const READ_ALOUD_KEY = "521.askReadAloud"
 const SIRI_TIP_KEY = "521.siriTipSeen"
@@ -253,7 +254,7 @@ export default function Ask521({
         {listening ? (
           <Button
             type="button"
-            className="h-12 flex-1 animate-pulse rounded-full bg-[#2FA866] text-base font-semibold text-white hover:bg-[#2FA866]/90"
+            className={voiceDoneClass("h-12 flex-1 animate-pulse rounded-full bg-[#2FA866] text-base font-semibold text-white hover:bg-[#2FA866]/90", speech.paused, "scale-[1.02]")}
             onClick={speech.done}
             aria-label="Stop and answer"
           >
@@ -304,6 +305,7 @@ export default function Ask521({
               </span>
             )}
           </p>
+          <VoicePauseHint paused={speech.paused} />
           <div className="flex gap-2">
             <Button type="button" size="sm" variant="ghost" className="rounded-full" onClick={speech.cancel}>
               Cancel

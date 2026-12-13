@@ -46,6 +46,7 @@ import { planVoiceFill, voiceCurrentFor, voiceFieldsFor, voiceHintsFor, VOICE_SO
 import { useVoiceEntryStore } from "@/lib/stores/useVoiceEntryStore";
 import { useVoiceHandoffStore } from "@/lib/stores/useVoiceHandoffStore";
 import { scrollToVoiceReview, VoiceReviewFooter, VoiceReviewLabel, type VoiceAsk } from "@/components/voice-review";
+import { VoicePauseHint, voiceDoneClass } from "@/components/voice-pause-hint"
 function enforceHHMM(raw: string): string {
     const digits = raw.replace(/\D/g, "");
     if (digits.length === 1)
@@ -1370,7 +1371,7 @@ export default function EntryForm() {
 
         <div className="flex shrink-0 items-center gap-2">
           {speech.supported ? (voiceListening
-                ? (<Button type="button" size="icon" className="size-10 shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90" onClick={speech.done} aria-label="Stop and fill in">
+                ? (<Button type="button" size="icon" className={voiceDoneClass("size-10 shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90", speech.paused)} onClick={speech.done} aria-label="Stop and fill in">
                     <Square className="fill-current"/>
                   </Button>)
                 : (<Button type="button" variant="secondary" size="icon" className="size-10 shrink-0 rounded-full" onClick={() => startVoice()} aria-label="Say your entry" disabled={submitting || voiceBusy}>
@@ -1392,9 +1393,9 @@ export default function EntryForm() {
               <p className="text-base text-foreground">
                 {speech.transcript || <span className="text-muted-foreground">Say it like “270 today, 9 to 5, 40 in tips.”</span>}
               </p>
-              <p className="text-xs text-muted-foreground">Tap the green button or pause when you&apos;re done.</p>
+              <VoicePauseHint paused={speech.paused} />
               <div className="flex gap-2">
-                <Button type="button" size="sm" className="rounded-full" onClick={speech.done} disabled={!speech.transcript}>Done</Button>
+                <Button type="button" size="sm" className={voiceDoneClass("rounded-full", speech.paused, "scale-105")} onClick={speech.done} disabled={!speech.transcript}>Done</Button>
                 <Button type="button" size="sm" variant="ghost" className="rounded-full" onClick={speech.cancel}>Cancel</Button>
               </div>
             </div>) : null}

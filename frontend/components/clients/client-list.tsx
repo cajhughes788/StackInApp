@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils"
 import { buildClientRows, type ClientRow } from "@shared/clients"
 import { formatInvoiceMoney } from "@shared/invoiceDisplay"
 import type { InvoiceType } from "@shared/schemas/invoice"
+import { VoicePauseHint, voiceDoneClass } from "@/components/voice-pause-hint"
 
 type Sort = "name" | "earned"
 
@@ -304,7 +305,7 @@ export default function ClientList({
             <Button
               type="button"
               size="icon"
-              className="size-10 shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90"
+              className={voiceDoneClass("size-10 shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90", speech.paused)}
               onClick={speech.done}
               aria-label="Stop and fill in"
             >
@@ -339,9 +340,9 @@ export default function ClientList({
               </span>
             )}
           </p>
-          <p className="text-xs text-muted-foreground">Tap the green button or pause when you&apos;re done.</p>
+          <VoicePauseHint paused={speech.paused} />
           <div className="flex gap-2">
-            <Button type="button" size="sm" className="rounded-full" onClick={speech.done} disabled={!speech.transcript}>
+            <Button type="button" size="sm" className={voiceDoneClass("rounded-full", speech.paused, "scale-105")} onClick={speech.done} disabled={!speech.transcript}>
               Done
             </Button>
             <Button type="button" size="sm" variant="ghost" className="rounded-full" onClick={speech.cancel}>

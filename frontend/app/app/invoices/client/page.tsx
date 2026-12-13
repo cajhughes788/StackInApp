@@ -38,6 +38,7 @@ import { appendNote, datedNote } from "@/lib/voiceClientFill"
 import { buildClientRows, clientKey } from "@shared/clients"
 import { formatInvoiceDate, formatInvoiceMoney } from "@shared/invoiceDisplay"
 import type { ClientPayment } from "@shared/schemas/client"
+import { VoicePauseHint, voiceDoneClass } from "@/components/voice-pause-hint"
 
 // One client: contact actions, totals (invoices and other payments), notes,
 // their payments outside invoices and every invoice, newest first.
@@ -404,7 +405,7 @@ function InvoiceClientPage() {
                       <Button
                         type="button"
                         size="sm"
-                        className="h-8 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90"
+                        className={voiceDoneClass("h-8 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90", noteSpeech.paused)}
                         onClick={noteSpeech.done}
                         aria-label="Stop and add the note"
                       >
@@ -429,6 +430,7 @@ function InvoiceClientPage() {
                     {noteSpeech.transcript || <span className="text-muted-foreground">Listening… say it like &ldquo;She wants to go lighter next time.&rdquo;</span>}
                   </p>
                 ) : null}
+                {noteListening ? <VoicePauseHint paused={noteSpeech.paused} /> : null}
                 {notePhase === "thinking" ? <p className="text-sm text-muted-foreground">Adding the note…</p> : null}
                 {noteSpeech.status === "denied" ? (
                   <p className="text-sm text-muted-foreground">The mic is off for 521. Turn on Microphone and Speech Recognition in Settings › 521.</p>

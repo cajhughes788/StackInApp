@@ -47,6 +47,7 @@ import {
   type InvoiceClientPick,
   type InvoiceVoiceQuestion,
 } from "@/lib/voiceInvoiceFill"
+import { VoicePauseHint, voiceDoneClass } from "@/components/voice-pause-hint"
 
 // A line as typed: quantity × rate (the rate as dollars and cents).
 type DraftLine = { key: number; description: string; quantity: string; rate: string; category: IncomeCategory }
@@ -913,7 +914,7 @@ function InvoiceFormPage() {
                 <Button
                   type="button"
                   size="icon"
-                  className="size-10 shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90"
+                  className={voiceDoneClass("size-10 shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90", speech.paused)}
                   onClick={speech.done}
                   aria-label="Stop and fill in"
                 >
@@ -929,9 +930,9 @@ function InvoiceFormPage() {
                   </span>
                 )}
               </p>
-              <p className="text-xs text-muted-foreground">Tap the green button or pause when you&apos;re done.</p>
+              <VoicePauseHint paused={speech.paused} />
               <div className="flex gap-2">
-                <Button type="button" size="sm" className="rounded-full" onClick={speech.done} disabled={!speech.transcript}>
+                <Button type="button" size="sm" className={voiceDoneClass("rounded-full", speech.paused, "scale-105")} onClick={speech.done} disabled={!speech.transcript}>
                   Done
                 </Button>
                 <Button type="button" size="sm" variant="ghost" className="rounded-full" onClick={speech.cancel}>

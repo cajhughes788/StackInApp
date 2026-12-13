@@ -18,13 +18,15 @@ export type NativeSpeechFinishReason = "silence" | "stopped" | "limit" | "final"
 type NativeSpeechPlugin = {
   getStatus(): Promise<NativeSpeechStatus>
   requestPermissions(): Promise<{ granted: boolean }>
-  start(options: { hints?: string[]; silenceMs?: number; firstWordsMs?: number; limitMs?: number }): Promise<{ onDevice: boolean }>
+  start(options: { hints?: string[]; silenceMs?: number; firstWordsMs?: number; limitMs?: number; pauseMs?: number }): Promise<{ onDevice: boolean }>
   stop(): Promise<void>
   cancel(): Promise<void>
   // Ask 521: reads a short answer aloud with the iPhone's own voice.
   speak(options: { text: string }): Promise<void>
   stopSpeaking(): Promise<void>
   addListener(event: "partial", listener: (data: { text: string }) => void): Promise<PluginListenerHandle>
+  // Quiet for pauseMs after some words (true), or talking again (false).
+  addListener(event: "quiet", listener: (data: { quiet: boolean }) => void): Promise<PluginListenerHandle>
   addListener(
     event: "finished",
     listener: (data: { text: string; reason: NativeSpeechFinishReason }) => void
