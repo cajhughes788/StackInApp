@@ -6,13 +6,14 @@ import { FieldValue } from "firebase-admin/firestore";
 import { auth, db } from "../admin";
 import type { SubscriptionDoc, SubscriptionTier } from "@shared/contracts/subscription";
 import { getStripePriceIdForTier } from "../billing/stripePlanMap";
+import { LAUNCH_DEAL_CODE, findStripePromotion, launchDealHasRoom } from "../billing/launchDeal";
 export const STRIPE_SECRET_KEY = defineSecret("STRIPE_SECRET_KEY");
 const SUBSCRIPTION_TRIAL_DAYS = 30;
-// The launch deal (e.g. a free first year). While its Stripe promotion code
-// still has redemptions left, first-time subscribers get it applied for them
-// instead of the trial, so checkout shows the deal and $0.00 due today.
-// Once it's used up, checkout falls back to the trial.
-const INTRO_PROMOTION_CODE = process.env.STRIPE_INTRO_PROMOTION_CODE?.trim() || "FIRST50";
+// Every first-time subscriber gets the 30-day trial. The launch deal
+// (FIRST50, a free first year) applies only when they type the code on our
+// plan screen: then it replaces the trial, so it is exactly 12 months free,
+// the same as the App Store offer code. Stripe's own code box stays hidden so
+// a code can't be added on top of the trial. See billing/launchDeal.ts.
 const PENDING_CHECKOUT_LOCK_MS = 5 * 60 * 1000;
 const REUSABLE_CHECKOUT_BUFFER_MS = 30 * 1000;
 const ACTIVE_LOCAL_SUBSCRIPTION_STATUSES = new Set<SubscriptionDoc["status"]>([
@@ -44,6 +45,7 @@ type CheckoutSource = (typeof CHECKOUT_SOURCE_VALUES)[number];
 const CreateCheckoutSessionSchema = z.object({
     tier: z.enum(["w2_basic", "independent_basic", "hybrid_plus"]),
     source: z.enum(CHECKOUT_SOURCE_VALUES).optional(),
+    promoCode: z.string().trim().max(40).optional(),
 });
 type BillingSubscriptionDoc = SubscriptionDoc & {
     pendingCheckoutSessionId?: string;
@@ -53,6 +55,9 @@ type BillingSubscriptionDoc = SubscriptionDoc & {
     // The plan the pending checkout is for: it's only handed back for that
     // plan, so switching plans never opens the old plan's checkout.
     pendingCheckoutTier?: SubscriptionTier;
+    // The code typed for that checkout, so a checkout is only reused for
+    // the same plan and the same code (or none).
+    pendingCheckoutPromoCode?: string;
 };
 
 // One client per server, so its open connection to Stripe is reused by every
@@ -70,7 +75,7 @@ function getStripeClient(): Stripe {
 function hasStripeSubscriptionHistory(subscription: SubscriptionDoc | null): boolean {
     return Boolean(subscription?.stripeSubscriptionId || subscription?.stripeCustomerId);
 }
-function isReusablePendingCheckout(subscription: BillingSubscriptionDoc | null, now: number, tier: SubscriptionTier, source?: CheckoutSource): subscription is BillingSubscriptionDoc & {
+function isReusablePendingCheckout(subscription: BillingSubscriptionDoc | null, now: number, tier: SubscriptionTier, source: CheckoutSource | undefined, promoCode: string | undefined): subscription is BillingSubscriptionDoc & {
     pendingCheckoutSessionId: string;
     pendingCheckoutExpiresAt: number;
     pendingCheckoutUrl: string;
@@ -81,6 +86,7 @@ function isReusablePendingCheckout(subscription: BillingSubscriptionDoc | null, 
         typeof subscription.pendingCheckoutExpiresAt === "number" &&
         subscription.pendingCheckoutSource === source &&
         subscription.pendingCheckoutTier === tier &&
+        (subscription.pendingCheckoutPromoCode ?? undefined) === promoCode &&
         subscription.pendingCheckoutExpiresAt > now + REUSABLE_CHECKOUT_BUFFER_MS);
 }
 function hasBlockingLocalSubscription(subscription: BillingSubscriptionDoc | null): boolean {
@@ -116,53 +122,9 @@ async function clearPendingCheckout(subscriptionRef: FirebaseFirestore.DocumentR
         pendingCheckoutExpiresAt: FieldValue.delete(),
         pendingCheckoutSource: FieldValue.delete(),
         pendingCheckoutTier: FieldValue.delete(),
+        pendingCheckoutPromoCode: FieldValue.delete(),
         updatedAt: Date.now(),
     }, { merge: true });
-}
-
-function hasRedemptionsLeft(limit: number | null, used: number): boolean {
-    return limit === null || used < limit;
-}
-
-// The launch deal check is remembered for a minute, so checkouts close
-// together (and the wake-up's own check) share one Stripe call. If the last
-// redemption goes within that minute, Stripe refuses the code at checkout
-// creation and the trial is used instead (see createSession below).
-const INTRO_PROMOTION_CACHE_MS = 60 * 1000;
-let introPromotionCache: { id: string | undefined; checkedAt: number } | null = null;
-
-async function findAvailableIntroPromotion(stripe: Stripe): Promise<string | undefined> {
-    if (introPromotionCache && Date.now() - introPromotionCache.checkedAt < INTRO_PROMOTION_CACHE_MS) {
-        return introPromotionCache.id;
-    }
-    const id = await lookUpIntroPromotion(stripe);
-    if (id !== null) introPromotionCache = { id, checkedAt: Date.now() };
-    return id ?? undefined;
-}
-
-// The launch deal's promotion code id while it can still be used, else
-// undefined. null is a Stripe hiccup (not remembered): they get the trial.
-async function lookUpIntroPromotion(stripe: Stripe): Promise<string | undefined | null> {
-    if (!INTRO_PROMOTION_CODE) return undefined;
-    try {
-        const { data } = await stripe.promotionCodes.list({
-            code: INTRO_PROMOTION_CODE,
-            active: true,
-            limit: 1,
-        });
-        const promotion = data[0];
-        if (!promotion) return undefined;
-        const nowSeconds = Math.floor(Date.now() / 1000);
-        if (promotion.expires_at && promotion.expires_at <= nowSeconds) return undefined;
-        if (!hasRedemptionsLeft(promotion.max_redemptions, promotion.times_redeemed)) return undefined;
-        const coupon = promotion.coupon;
-        if (!coupon.valid || !hasRedemptionsLeft(coupon.max_redemptions, coupon.times_redeemed)) return undefined;
-        return promotion.id;
-    }
-    catch (error) {
-        console.warn("createCheckoutSession: couldn't check the intro promotion", error instanceof Error ? error.message : error);
-        return null;
-    }
 }
 
 // Run by the plan screen's wake-up (see withCorsAuth's warmUp): opens this
@@ -178,7 +140,8 @@ export function warmUpCheckout(): Promise<void> {
                 db.collection("_warmup").doc("checkout").get(),
                 // No such user: the call fails, but its connection stays open.
                 auth.getUser("warmup-no-such-user"),
-                findAvailableIntroPromotion(getStripeClient()),
+                // Opens the Stripe connection.
+                getStripeClient().promotionCodes.list({ code: LAUNCH_DEAL_CODE, limit: 1 }),
             ]);
             console.log("createCheckoutSession: warmed up", { ms: Date.now() - startedAt });
         })().catch(() => {});
@@ -248,6 +211,7 @@ export async function createCheckoutSessionHandler(req: Request, res: Response):
         }
         const tier: SubscriptionTier = parsed.data.tier;
         const source = parsed.data.source;
+        const typedCode = parsed.data.promoCode ? parsed.data.promoCode.toUpperCase() : undefined;
         const stripe = getStripeClient();
         const currentSubscriptionRef = db
             .collection("users")
@@ -262,10 +226,13 @@ export async function createCheckoutSessionHandler(req: Request, res: Response):
         const userPromise = auth.getUser(uid);
         const customerByEmailPromise = userPromise.then((user) =>
             user.email ? findStripeCustomerIdByEmail(stripe, user.email) : undefined);
-        const introPromotionPromise = findAvailableIntroPromotion(stripe);
+        const typedPromotionPromise = typedCode
+            ? findStripePromotion(stripe, typedCode)
+            : Promise.resolve(undefined);
         // Kept from surfacing as unhandled if the request ends before
         // they're awaited (a reused checkout, or an error).
         customerByEmailPromise.catch(() => {});
+        typedPromotionPromise.catch(() => {});
         const reservationPromise = db.runTransaction(async (transaction) => {
             const subscriptionSnap = await transaction.get(currentSubscriptionRef);
             const existingSubscription = subscriptionSnap.exists
@@ -275,7 +242,7 @@ export async function createCheckoutSessionHandler(req: Request, res: Response):
             if (hasBlockingLocalSubscription(existingSubscription)) {
                 throw createHttpError(409, "This account already has an active subscription.");
             }
-            if (isReusablePendingCheckout(existingSubscription, now, tier, source)) {
+            if (isReusablePendingCheckout(existingSubscription, now, tier, source, typedCode)) {
                 return {
                     kind: "reuse" as const,
                     sessionId: existingSubscription.pendingCheckoutSessionId,
@@ -300,6 +267,7 @@ export async function createCheckoutSessionHandler(req: Request, res: Response):
                 pendingCheckoutUrl: FieldValue.delete(),
                 pendingCheckoutSource: FieldValue.delete(),
                 pendingCheckoutTier: FieldValue.delete(),
+                pendingCheckoutPromoCode: FieldValue.delete(),
                 pendingCheckoutExpiresAt: now + PENDING_CHECKOUT_LOCK_MS,
             }, { merge: true });
             return {
@@ -364,18 +332,26 @@ export async function createCheckoutSessionHandler(req: Request, res: Response):
         // Intro offers are for first-time subscribers only, so returning
         // subscribers are billed immediately.
         const isFirstTimeSubscriber = !hasStripeSubscriptionHistory(existingSubscription);
-        const introPromotionId = isFirstTimeSubscriber
-            ? await introPromotionPromise
-            : undefined;
+        let promotionId: string | undefined;
+        if (typedCode) {
+            if (!isFirstTimeSubscriber) {
+                throw createHttpError(400, "That code is for new subscribers only.");
+            }
+            const promotion = await typedPromotionPromise;
+            if (!promotion || !(await launchDealHasRoom(promotion.timesRedeemed))) {
+                throw createHttpError(400, `${typedCode} isn't a valid code, or it has run out.`);
+            }
+            promotionId = promotion.id;
+        }
 
         const createSession = (promotionId: string | undefined) => stripe.checkout.sessions.create({
             mode: "subscription",
             payment_method_types: ["card"],
-            // Stripe won't show its own code box when a code is already
-            // attached, so the box only appears without the launch deal.
+            // A typed code is attached here; Stripe's own code box stays
+            // off so nobody can stack a code on top of the trial.
             ...(promotionId
                 ? { discounts: [{ promotion_code: promotionId }] }
-                : { allow_promotion_codes: true }),
+                : {}),
             // A $0.00 first bill still collects a card, so they're charged
             // when the deal ends unless they cancel.
             payment_method_collection: "always",
@@ -402,7 +378,7 @@ export async function createCheckoutSessionHandler(req: Request, res: Response):
                     tier,
                     ...(source ? { source } : {}),
                 },
-                // The launch deal replaces the trial rather than stacking on it.
+                // A typed code replaces the trial rather than stacking on it.
                 ...(isFirstTimeSubscriber && !promotionId
                     ? { trial_period_days: SUBSCRIPTION_TRIAL_DAYS }
                     : {}),
@@ -410,19 +386,17 @@ export async function createCheckoutSessionHandler(req: Request, res: Response):
         });
 
         let session: Stripe.Checkout.Session;
-        if (introPromotionId) {
-            try {
-                session = await createSession(introPromotionId);
-            }
-            catch (error) {
-                // e.g. the last redemption went between the check and now, or
-                // the coupon doesn't cover this plan: fall back to the trial.
-                console.warn("createCheckoutSession: intro promotion rejected, using the trial", error instanceof Error ? error.message : error);
-                session = await createSession(undefined);
-            }
+        try {
+            session = await createSession(promotionId);
         }
-        else {
-            session = await createSession(undefined);
+        catch (error) {
+            // e.g. the last redemption went between the check and now, or the
+            // code doesn't cover this plan (Essential is already free).
+            if (!promotionId) throw error;
+            console.warn("createCheckoutSession: typed code rejected", error instanceof Error ? error.message : error);
+            throw createHttpError(400, tier === "w2_basic"
+                ? `Essential is already free, so ${typedCode} isn't needed.`
+                : `${typedCode} can't be used on this plan right now.`);
         }
         if (!session.url) {
             await clearPendingCheckout(currentSubscriptionRef);
@@ -439,6 +413,7 @@ export async function createCheckoutSessionHandler(req: Request, res: Response):
             pendingCheckoutUrl: session.url,
             ...(source ? { pendingCheckoutSource: source } : {}),
             pendingCheckoutTier: tier,
+            pendingCheckoutPromoCode: typedCode ?? FieldValue.delete(),
             pendingCheckoutExpiresAt: typeof session.expires_at === "number"
                 ? session.expires_at * 1000
                 : Date.now() + PENDING_CHECKOUT_LOCK_MS,

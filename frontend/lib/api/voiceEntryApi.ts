@@ -7,6 +7,7 @@ import type { VoiceInvoiceRequest, VoiceInvoiceResult } from "@shared/voiceInvoi
 import type { VoiceBookingRequest, VoiceBookingResult } from "@shared/voiceBooking"
 import type { VoiceClientRequest, VoiceClientResult } from "@shared/voiceClient"
 import type { VoiceAskRequest, VoiceAskResult } from "@shared/voiceAsk"
+import type { TipSheetRequest, TipSheetResult } from "@shared/tipSheet"
 
 // Sends only the typed-out words (never the recording) and gets back fields
 // to fill the Add entry form. Nothing is saved by this call.
@@ -76,6 +77,19 @@ export async function parseVoiceAsk(request: VoiceAskRequest): Promise<VoiceAskR
     method: "POST",
     body: JSON.stringify(request),
     timeout: 20000,
+  })
+  return response.result
+}
+
+// A tip-out sheet screenshot (shared/tipSheet.ts): the pictures are read once
+// and never stored. Same server and daily limit as voice. Nothing is saved
+// by this call; the app does the math and saves the shift.
+export async function readTipSheet(images: TipSheetRequest["images"]): Promise<TipSheetResult> {
+  const request: TipSheetRequest = { kind: "tipSheet", images }
+  const response = await apiFetch<{ ok: boolean; result: TipSheetResult }>(API_ENDPOINTS.voiceEntry.parse, {
+    method: "POST",
+    body: JSON.stringify(request),
+    timeout: 45000,
   })
   return response.result
 }

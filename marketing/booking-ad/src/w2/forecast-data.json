@@ -1,0 +1,382 @@
+{
+  "now": "2026-12-10T23:30:00.000-08:00",
+  "goal": 4300,
+  "shifts": [
+    {
+      "date": "2026-09-12",
+      "weekday": 6,
+      "takeHome": 316.32
+    },
+    {
+      "date": "2026-09-13",
+      "weekday": 7,
+      "takeHome": 193.56
+    },
+    {
+      "date": "2026-09-16",
+      "weekday": 3,
+      "takeHome": 165.99
+    },
+    {
+      "date": "2026-09-17",
+      "weekday": 4,
+      "takeHome": 209.22
+    },
+    {
+      "date": "2026-09-18",
+      "weekday": 5,
+      "takeHome": 326.6
+    },
+    {
+      "date": "2026-09-19",
+      "weekday": 6,
+      "takeHome": 330.14
+    },
+    {
+      "date": "2026-09-23",
+      "weekday": 3,
+      "takeHome": 174.47
+    },
+    {
+      "date": "2026-09-24",
+      "weekday": 4,
+      "takeHome": 165.52
+    },
+    {
+      "date": "2026-09-25",
+      "weekday": 5,
+      "takeHome": 303.76
+    },
+    {
+      "date": "2026-09-26",
+      "weekday": 6,
+      "takeHome": 353.94
+    },
+    {
+      "date": "2026-09-27",
+      "weekday": 7,
+      "takeHome": 196.01
+    },
+    {
+      "date": "2026-09-30",
+      "weekday": 3,
+      "takeHome": 176.11
+    },
+    {
+      "date": "2026-10-01",
+      "weekday": 4,
+      "takeHome": 181.01
+    },
+    {
+      "date": "2026-10-02",
+      "weekday": 5,
+      "takeHome": 266.91
+    },
+    {
+      "date": "2026-10-03",
+      "weekday": 6,
+      "takeHome": 358.5
+    },
+    {
+      "date": "2026-10-04",
+      "weekday": 7,
+      "takeHome": 246.97
+    },
+    {
+      "date": "2026-10-06",
+      "weekday": 2,
+      "takeHome": 143.43
+    },
+    {
+      "date": "2026-10-08",
+      "weekday": 4,
+      "takeHome": 194.9
+    },
+    {
+      "date": "2026-10-09",
+      "weekday": 5,
+      "takeHome": 294.42
+    },
+    {
+      "date": "2026-10-10",
+      "weekday": 6,
+      "takeHome": 372.57
+    },
+    {
+      "date": "2026-10-11",
+      "weekday": 7,
+      "takeHome": 177.11
+    },
+    {
+      "date": "2026-10-13",
+      "weekday": 2,
+      "takeHome": 128.96
+    },
+    {
+      "date": "2026-10-14",
+      "weekday": 3,
+      "takeHome": 168.82
+    },
+    {
+      "date": "2026-10-15",
+      "weekday": 4,
+      "takeHome": 210.71
+    },
+    {
+      "date": "2026-10-16",
+      "weekday": 5,
+      "takeHome": 243.48
+    },
+    {
+      "date": "2026-10-17",
+      "weekday": 6,
+      "takeHome": 345.93
+    },
+    {
+      "date": "2026-10-21",
+      "weekday": 3,
+      "takeHome": 174.51
+    },
+    {
+      "date": "2026-10-22",
+      "weekday": 4,
+      "takeHome": 219.15
+    },
+    {
+      "date": "2026-10-23",
+      "weekday": 5,
+      "takeHome": 332.95
+    },
+    {
+      "date": "2026-10-24",
+      "weekday": 6,
+      "takeHome": 351.13
+    },
+    {
+      "date": "2026-10-25",
+      "weekday": 7,
+      "takeHome": 184.27
+    },
+    {
+      "date": "2026-10-27",
+      "weekday": 2,
+      "takeHome": 152.16
+    },
+    {
+      "date": "2026-10-28",
+      "weekday": 3,
+      "takeHome": 149.98
+    },
+    {
+      "date": "2026-10-29",
+      "weekday": 4,
+      "takeHome": 205.4
+    },
+    {
+      "date": "2026-10-30",
+      "weekday": 5,
+      "takeHome": 285.96
+    },
+    {
+      "date": "2026-10-31",
+      "weekday": 6,
+      "takeHome": 324.88
+    },
+    {
+      "date": "2026-11-04",
+      "weekday": 3,
+      "takeHome": 174.22
+    },
+    {
+      "date": "2026-11-05",
+      "weekday": 4,
+      "takeHome": 179.61
+    },
+    {
+      "date": "2026-11-06",
+      "weekday": 5,
+      "takeHome": 341.69
+    },
+    {
+      "date": "2026-11-07",
+      "weekday": 6,
+      "takeHome": 327.38
+    },
+    {
+      "date": "2026-11-08",
+      "weekday": 7,
+      "takeHome": 183.23
+    },
+    {
+      "date": "2026-11-11",
+      "weekday": 3,
+      "takeHome": 165.77
+    },
+    {
+      "date": "2026-11-12",
+      "weekday": 4,
+      "takeHome": 175.82
+    },
+    {
+      "date": "2026-11-13",
+      "weekday": 5,
+      "takeHome": 281.34
+    },
+    {
+      "date": "2026-11-14",
+      "weekday": 6,
+      "takeHome": 286.82
+    },
+    {
+      "date": "2026-11-18",
+      "weekday": 3,
+      "takeHome": 148.34
+    },
+    {
+      "date": "2026-11-20",
+      "weekday": 5,
+      "takeHome": 294.47
+    },
+    {
+      "date": "2026-11-21",
+      "weekday": 6,
+      "takeHome": 328.25
+    },
+    {
+      "date": "2026-11-22",
+      "weekday": 7,
+      "takeHome": 212.49
+    },
+    {
+      "date": "2026-11-24",
+      "weekday": 2,
+      "takeHome": 149.53
+    },
+    {
+      "date": "2026-11-25",
+      "weekday": 3,
+      "takeHome": 169.32
+    },
+    {
+      "date": "2026-11-27",
+      "weekday": 5,
+      "takeHome": 294.49
+    },
+    {
+      "date": "2026-11-29",
+      "weekday": 7,
+      "takeHome": 233.23
+    },
+    {
+      "date": "2026-12-03",
+      "weekday": 4,
+      "takeHome": 186.35
+    },
+    {
+      "date": "2026-12-04",
+      "weekday": 5,
+      "takeHome": 274.15
+    },
+    {
+      "date": "2026-12-06",
+      "weekday": 7,
+      "takeHome": 200.85
+    },
+    {
+      "date": "2026-12-08",
+      "weekday": 2,
+      "takeHome": 111.26
+    },
+    {
+      "date": "2026-12-10",
+      "weekday": 4,
+      "takeHome": 167.81
+    }
+  ],
+  "forecast": {
+    "soFar": 940.42,
+    "rest": 3186.29,
+    "total": 4126.71,
+    "confidence": "high",
+    "weekdays": [
+      {
+        "weekday": 1,
+        "timesSeen": 13,
+        "daysWorked": 0,
+        "workRate": 0,
+        "averageTakeHome": 0,
+        "left": 3,
+        "expected": 0
+      },
+      {
+        "weekday": 2,
+        "timesSeen": 13,
+        "daysWorked": 5,
+        "workRate": 0.38461538461538464,
+        "averageTakeHome": 137.07,
+        "left": 3,
+        "expected": 158.16
+      },
+      {
+        "weekday": 3,
+        "timesSeen": 13,
+        "daysWorked": 10,
+        "workRate": 0.7692307692307693,
+        "averageTakeHome": 166.75,
+        "left": 3,
+        "expected": 384.81
+      },
+      {
+        "weekday": 4,
+        "timesSeen": 13,
+        "daysWorked": 11,
+        "workRate": 0.8461538461538461,
+        "averageTakeHome": 190.5,
+        "left": 3,
+        "expected": 483.58
+      },
+      {
+        "weekday": 5,
+        "timesSeen": 12,
+        "daysWorked": 12,
+        "workRate": 1,
+        "averageTakeHome": 295.02,
+        "left": 3,
+        "expected": 885.06
+      },
+      {
+        "weekday": 6,
+        "timesSeen": 13,
+        "daysWorked": 11,
+        "workRate": 0.8461538461538461,
+        "averageTakeHome": 335.99,
+        "left": 3,
+        "expected": 852.9
+      },
+      {
+        "weekday": 7,
+        "timesSeen": 13,
+        "daysWorked": 9,
+        "workRate": 0.6923076923076923,
+        "averageTakeHome": 203.08,
+        "left": 3,
+        "expected": 421.78
+      }
+    ],
+    "shifts": 58,
+    "daysWorked": 58,
+    "weeksOfHistory": 12,
+    "historyFrom": "2026-09-12",
+    "historyTo": "2026-12-10"
+  },
+  "goalCheck": {
+    "onTrack": false,
+    "shortBy": 173.29,
+    "moreShifts": 1,
+    "averageDay": 232.97,
+    "bestDays": [
+      6,
+      5
+    ]
+  }
+}

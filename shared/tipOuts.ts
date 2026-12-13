@@ -40,7 +40,20 @@ export function getKeptTips(entry: AnyEntry): number {
   return keptTipsFrom(entry?.w2 ?? entry)
 }
 
-export type TipOutRuleType = { basis: "tips" | "sales"; percent: number }
+export type TipOutRuleType = { basis: "tips" | "sales" | "kept"; percent: number }
+
+/** "Tipped out" from the total charge tips and the charge tips the person
+ * kept: total − kept. null until both are typed; "tooMuch" when kept is
+ * more than the total. Used when the tip-out rule's basis is "kept". */
+export function tipOutFromKept(total: unknown, kept: unknown): number | null | "tooMuch" {
+  const hasTotal = String(total ?? "").trim() !== "" && Number.isFinite(Number(total))
+  const hasKept = String(kept ?? "").trim() !== "" && Number.isFinite(Number(kept))
+  if (!hasTotal || !hasKept) return null
+  const t = Math.max(Number(total), 0)
+  const k = Math.max(Number(kept), 0)
+  if (round2(k) > round2(t)) return "tooMuch"
+  return round2(t - k)
+}
 
 /** The "Tipped out" amount a shift's rule suggests, or null when the rule
  * can't apply (no rule, 0%, or a sales rule on a shift without sales). */
@@ -49,7 +62,7 @@ export function suggestTipOut(
   amounts: { tips?: unknown; reportedCash?: unknown; sales?: unknown }
 ): number | null {
   const percent = num(rule?.percent)
-  if (!rule || percent <= 0) return null
+  if (!rule || rule.basis === "kept" || percent <= 0) return null
   const base =
     rule.basis === "sales" ? num(amounts.sales) : num(amounts.tips) + num(amounts.reportedCash)
   if (base <= 0) return null

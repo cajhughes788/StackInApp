@@ -16,6 +16,19 @@ import { FieldError } from "@/components/ui/field-error"
 import { API_ENDPOINTS, apiFetch, createWorkspaceAPI } from "@/lib/api"
 import { wakeServer } from "@/lib/api/core/wake"
 import { detectNativeSignupCountryEligibility } from "@/lib/mobile/nativeSignupEligibility"
+import {
+  buyAppStorePlan,
+  describeAppStorePlan,
+  isAppStoreBillingPlatform,
+  listenForAppStoreRecords,
+  loadAppStorePlans,
+  presentAppStoreCodeRedemption,
+  restoreAppStorePurchases,
+  startFreeEssential,
+  syncCurrentAppStoreEntitlements,
+  type AppStoreProduct,
+} from "@/lib/mobile/appStorePurchases"
+import { LegalLink } from "@/components/legal-link"
 import { useAuth } from "@/contexts/auth-context"
 import { useWorkspaceStore } from "@/lib/stores/useWorkspaceStore"
 import type { WorkspaceType } from "@shared/contracts/workspace"
@@ -71,6 +84,36 @@ export default function WelcomePage() {
     setNativeCheckoutAllowed(isNativeApp && detectNativeSignupCountryEligibility())
   }, [isNativeApp])
 
+  // On iPhone, plans are bought through the App Store
+  // (lib/mobile/appStorePurchases.ts). Until the App Store has the plans (or
+  // if it can't be reached), the plan screen falls back to Stripe checkout
+  // in Safari, as before.
+  const usesAppStore = isAppStoreBillingPlatform()
+  const [appStorePlans, setAppStorePlans] = useState<Partial<Record<SubscriptionTier, AppStoreProduct>> | null>(null)
+  const [appStoreStatus, setAppStoreStatus] = useState<"loading" | "ready" | "unavailable">(
+    usesAppStore ? "loading" : "unavailable"
+  )
+  const [appleBusy, setAppleBusy] = useState<null | "buy" | "code" | "restore">(null)
+  const appleMode = appStoreStatus === "ready"
+
+  useEffect(() => {
+    if (!usesAppStore) return
+    let cancelled = false
+    loadAppStorePlans()
+      .then((plans) => {
+        if (cancelled) return
+        const hasPlans = Object.keys(plans).length > 0
+        setAppStorePlans(plans)
+        setAppStoreStatus(hasPlans ? "ready" : "unavailable")
+      })
+      .catch(() => {
+        if (!cancelled) setAppStoreStatus("unavailable")
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [usesAppStore])
+
   const loadAccountAuthority = useCallback(
     async (options: { silent?: boolean; showActivatedToast?: boolean } = {}) => {
       if (!user) {
@@ -111,10 +154,6 @@ export default function WelcomePage() {
           const refreshed = await loadAccountAuthority({ silent: true })
           if (refreshed?.isSubscriptionActive) {
             setAwaitingCheckout(false)
-            toast({
-              title: "You're all set",
-              description: "Your subscription is active. Now name your first workspace.",
-            })
             return true
           }
           if (attempt < attempts - 1) {
@@ -132,6 +171,38 @@ export default function WelcomePage() {
     },
     [loadAccountAuthority, toast]
   )
+
+  const announceAppleSync = useCallback(
+    (result: { linked: number; belongsElsewhere: number; stripeConflict: boolean }) => {
+      if (result.stripeConflict) {
+        toast({
+          title: "You already have a 521 subscription",
+          description: "This account is already billed on the web, so the App Store purchase wasn't added. Contact support and we'll refund one of them.",
+          variant: "destructive",
+        })
+        return false
+      }
+      if (result.linked > 0) return true
+      if (result.belongsElsewhere > 0) {
+        toast({
+          title: "Linked to another 521 account",
+          description: "This Apple ID's subscription belongs to a different 521 account. Sign in with that account, or use another Apple ID.",
+          variant: "destructive",
+        })
+      }
+      return false
+    },
+    [toast]
+  )
+
+  // Purchases that arrive on their own: a code redeemed in Apple's code box,
+  // a purchase a parent approves later. Each one is checked by the server.
+  useEffect(() => {
+    if (!appleMode || !user) return
+    return listenForAppStoreRecords((result) => {
+      if (announceAppleSync(result)) void checkForNewSubscription({ announce: true })
+    })
+  }, [announceAppleSync, appleMode, checkForNewSubscription, user])
 
   // Stripe sends the person back through app.the521app.com/checkout/return,
   // which opens stackin://checkout/return?result=success|cancel.
@@ -293,7 +364,11 @@ export default function WelcomePage() {
   const canCreateWorkspace = allowedWorkspaceTypes.length > 0
   const canCreateAnotherWorkspace = canCreateWorkspace && !hasReachedWorkspaceLimit
   const hasSingleWorkspaceType = allowedWorkspaceTypes.length === 1
-  const showNativePlanPicker = nativeCheckoutAllowed && !authority?.isSubscriptionActive
+  // While the App Store plans load, the picker waits rather than showing
+  // Stripe checkout and then switching.
+  const appStoreLoading = appStoreStatus === "loading"
+  const showNativePlanPicker =
+    (appleMode || appStoreLoading || nativeCheckoutAllowed) && !authority?.isSubscriptionActive
   // After checkout, the payment check (or its "not seen yet" result) takes
   // the plan cards' place, so they don't read as "pick and pay again".
   const showPaymentCheck = showNativePlanPicker && (checkingSubscription || paymentNotSeen)
@@ -312,8 +387,95 @@ export default function WelcomePage() {
   // Wake the checkout server while a plan is picked, so the tap doesn't wait
   // out its cold start (see lib/api/core/wake).
   useEffect(() => {
-    if (showNativePlanPicker) wakeServer(API_ENDPOINTS.subscription.createCheckoutSession)
-  }, [showNativePlanPicker])
+    if (!showNativePlanPicker || appStoreLoading) return
+    wakeServer(appleMode ? API_ENDPOINTS.subscription.apple : API_ENDPOINTS.subscription.createCheckoutSession)
+  }, [appStoreLoading, appleMode, showNativePlanPicker])
+
+  // A purchase on this phone whose upload to our server didn't finish (no
+  // signal at the wrong moment) is picked up here, quietly.
+  useEffect(() => {
+    if (!appleMode || !showNativePlanPicker || !user) return
+    syncCurrentAppStoreEntitlements()
+      .then((result) => {
+        if (result.linked > 0) void checkForNewSubscription({ attempts: 2 })
+      })
+      .catch(() => {})
+    // Once per arrival on the plan screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appleMode, showNativePlanPicker, user?.uid])
+
+  const handleAppleStart = async () => {
+    if (!selectedTier) return
+    setAppleBusy("buy")
+    try {
+      if (selectedTier === "w2_basic") {
+        await startFreeEssential()
+        await checkForNewSubscription({ announce: true })
+        return
+      }
+      const outcome = await buyAppStorePlan(selectedTier)
+      if (outcome === "subscribed") {
+        await checkForNewSubscription({ announce: true })
+      } else if (outcome === "pending") {
+        toast({
+          title: "Waiting for approval",
+          description: "Your purchase needs approval (Ask to Buy). You'll get in as soon as it's approved.",
+        })
+      } else if (outcome === "stripe-conflict") {
+        announceAppleSync({ linked: 0, belongsElsewhere: 0, stripeConflict: true })
+      } else if (outcome === "not-linked") {
+        announceAppleSync({ linked: 0, belongsElsewhere: 1, stripeConflict: false })
+      }
+    } catch (err: any) {
+      toast({
+        title: "Couldn't start your plan",
+        description: err?.message || "Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setAppleBusy(null)
+    }
+  }
+
+  const handleRedeemCode = async () => {
+    setAppleBusy("code")
+    try {
+      // Apple's own code box. A redeemed code comes back through the
+      // listener above.
+      await presentAppStoreCodeRedemption()
+    } catch (err: any) {
+      toast({
+        title: "Couldn't open the code box",
+        description: err?.message || "Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setAppleBusy(null)
+    }
+  }
+
+  const handleRestorePurchases = async () => {
+    setAppleBusy("restore")
+    try {
+      const result = await restoreAppStorePurchases()
+      if (announceAppleSync(result)) {
+        await checkForNewSubscription({ announce: true })
+      } else if (result.found === 0) {
+        toast({
+          title: "No subscription found",
+          description: "This Apple ID doesn't have a 521 subscription to restore.",
+        })
+      }
+    } catch (err: any) {
+      toast({
+        title: "Couldn't restore purchases",
+        description: err?.message || "Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setAppleBusy(null)
+    }
+  }
 
   // Once the name form is up, wake what "Create workspace" waits on: creating
   // it, then loading it and its settings. Only here, not on the plan picker:
@@ -422,22 +584,35 @@ export default function WelcomePage() {
           <Card>
             {checkingSubscription ? (
               <CardContent className="flex flex-col items-center py-10 text-center" aria-live="polite">
-                <AppLoader fullscreen={false} size={160} label="Confirming your payment…" />
+                <AppLoader fullscreen={false} size={160} label={appleMode ? "Setting up your plan…" : "Confirming your payment…"} />
                 <p className="text-sm text-muted-foreground">This usually takes a few seconds.</p>
               </CardContent>
             ) : (
               <CardContent className="space-y-4 py-8 text-center" aria-live="polite">
-                <h2 className="text-xl font-semibold">We haven't seen your payment yet</h2>
+                <h2 className="text-xl font-semibold">
+                  {appleMode ? "We haven't seen your plan yet" : "We haven't seen your payment yet"}
+                </h2>
                 <p className="text-sm text-muted-foreground">
-                  If you finished checkout, it can take a minute to come through. If you didn't, no
-                  charge was made.
+                  {appleMode
+                    ? "It can take a minute to come through from the App Store. If it doesn't, tap Restore purchases."
+                    : "If you finished checkout, it can take a minute to come through. If you didn't, no charge was made."}
                 </p>
                 <Button
                   onClick={() => void checkForNewSubscription({ attempts: 3, announce: true })}
                   className="w-full"
                 >
-                  I've finished checkout
+                  {appleMode ? "Check again" : "I've finished checkout"}
                 </Button>
+                {appleMode ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => void handleRestorePurchases()}
+                    disabled={appleBusy !== null}
+                    className="w-full"
+                  >
+                    {appleBusy === "restore" ? "Restoring…" : "Restore purchases"}
+                  </Button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => setPaymentNotSeen(false)}
@@ -467,7 +642,92 @@ export default function WelcomePage() {
             </CardDescription>
           </CardHeader>
 
-          {showNativePlanPicker ? (
+          {showNativePlanPicker && appStoreLoading ? (
+            <CardContent className="flex justify-center py-10">
+              <AppLoader fullscreen={false} size={120} label="Loading plans…" />
+            </CardContent>
+          ) : showNativePlanPicker && appleMode ? (
+            <CardContent className="space-y-6">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Choose your plan</label>
+                <div className="grid grid-cols-1 gap-3">
+                  {PLAN_OPTIONS.filter((plan) => plan.tier === "w2_basic" || appStorePlans?.[plan.tier]).map((plan) => {
+                    const product = appStorePlans?.[plan.tier]
+                    return (
+                      <button
+                        key={plan.tier}
+                        type="button"
+                        onClick={() => setSelectedTier(plan.tier)}
+                        disabled={appleBusy !== null}
+                        className={`rounded-xl border px-4 py-3 text-left transition ${
+                          selectedTier === plan.tier
+                            ? "border-primary bg-primary/10"
+                            : "border-border bg-card"
+                        }`}
+                      >
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="text-sm font-semibold">{plan.name}</span>
+                          <span className="text-xs font-medium text-foreground">
+                            {product ? describeAppStorePlan(product) : "Free"}
+                          </span>
+                        </div>
+                        <div className="text-xs text-muted-foreground">{plan.description}</div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-4 border-t space-y-3">
+                <Button
+                  onClick={() => void handleAppleStart()}
+                  disabled={appleBusy !== null || !selectedTier}
+                  className="w-full"
+                >
+                  {appleBusy === "buy"
+                    ? "Starting…"
+                    : selectedTier === "w2_basic"
+                      ? "Start Essential free"
+                      : selectedTier && appStorePlans?.[selectedTier]?.introOffer &&
+                          appStorePlans?.[selectedTier]?.isEligibleForIntroOffer !== false
+                        ? "Start free trial"
+                        : "Subscribe"}
+                </Button>
+                <div className="flex items-center justify-between text-sm">
+                  <button
+                    type="button"
+                    onClick={() => void handleRedeemCode()}
+                    disabled={appleBusy !== null}
+                    className="text-primary underline underline-offset-2"
+                  >
+                    Have a code?
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRestorePurchases()}
+                    disabled={appleBusy !== null}
+                    className="text-primary underline underline-offset-2"
+                  >
+                    {appleBusy === "restore" ? "Restoring…" : "Restore purchases"}
+                  </button>
+                </div>
+                {selectedTier && selectedTier !== "w2_basic" ? (
+                  <p
+                    className="text-muted-foreground"
+                    style={{ fontSize: 11, lineHeight: 1.45, opacity: 0.7 }}
+                  >
+                    Charged to your Apple ID after the free trial. Renews monthly until canceled;
+                    cancel at least 24 hours before renewal in Settings → Apple ID → Subscriptions.
+                  </p>
+                ) : null}
+                <p className="text-xs text-muted-foreground">
+                  <LegalLink href="/terms" className="underline underline-offset-2">Terms of Use</LegalLink>
+                  {" · "}
+                  <LegalLink href="/privacy" className="underline underline-offset-2">Privacy Policy</LegalLink>
+                </p>
+              </div>
+            </CardContent>
+          ) : showNativePlanPicker ? (
             <CardContent className="space-y-6">
               <div className="space-y-2">
                 <label className="text-sm font-medium">Choose your plan</label>

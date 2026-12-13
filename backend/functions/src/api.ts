@@ -56,7 +56,8 @@ export const signup = withCorsAuth(
 )
 
 export const stripeWebhook = onRequest(
-  { secrets: [SECRETS.STRIPE_SECRET_KEY, SECRETS.STRIPE_WEBHOOK_SECRET] },
+  // Slack: the launch deal's "50 reached" message (billing/launchDeal.ts).
+  { secrets: [SECRETS.STRIPE_SECRET_KEY, SECRETS.STRIPE_WEBHOOK_SECRET, SECRETS.SLACK_SUPPORT_WEBHOOK_URL] },
   async (req, res) => {
     const { stripeWebhookHandler } = await import("./routes/stripeWebhook.js")
     await stripeWebhookHandler(req as any, res as any)
@@ -482,6 +483,39 @@ export const checkDuplicateExpense = withCorsAuth(async (req, res) => {
 // ---------------------------------------------------------------------------
 // Payments (Stripe)
 // ---------------------------------------------------------------------------
+
+// App Store subscriptions bought in the iPhone app (routes/appleSubscription.ts).
+// Stripe + Slack: a redeemed launch-deal code can close the deal at 50.
+export const appleSubscription = withCorsAuth(
+  async (req, res) => {
+    const { appleSubscriptionHandler } = await import("./routes/appleSubscription.js")
+    await appleSubscriptionHandler(req, res)
+  },
+  true,
+  { secrets: [SECRETS.STRIPE_SECRET_KEY, SECRETS.SLACK_SUPPORT_WEBHOOK_URL] }
+)
+
+// Bare onRequest: Apple's servers post signed notices here (renewals,
+// cancellations, refunds, redeemed codes). The signature is the check.
+// Set as the Production and Sandbox Server Notification URL (Version 2) in
+// App Store Connect → App Information.
+export const appleNotifications = onRequest(
+  { secrets: [SECRETS.STRIPE_SECRET_KEY, SECRETS.SLACK_SUPPORT_WEBHOOK_URL] },
+  async (req, res) => {
+    const { appleNotificationsHandler } = await import("./routes/appleSubscription.js")
+    await appleNotificationsHandler(req as any, res as any)
+  }
+)
+
+// Stripe's billing page, where web subscribers change their card or cancel.
+export const createBillingPortalSession = withCorsAuth(
+  async (req, res) => {
+    const { createBillingPortalSessionHandler } = await import("./routes/createBillingPortalSession.js")
+    await createBillingPortalSessionHandler(req, res)
+  },
+  true,
+  { secrets: [SECRETS.STRIPE_SECRET_KEY] }
+)
 
 export const createCheckoutSession = withCorsAuth(
   async (req, res) => {

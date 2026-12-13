@@ -22,6 +22,11 @@ import { API_ENDPOINTS, apiFetch } from "@/lib/api"
 import StackInHeader from "@/components/stackin-header"
 import { debugError } from "@/lib/debugLoop"
 import { useAppBootstrapState } from "@/contexts/app-bootstrap-context"
+import {
+  isAppStoreBillingPlatform,
+  manageAppStoreSubscription,
+  restoreAppStorePurchases,
+} from "@/lib/mobile/appStorePurchases"
 
 // Customer-facing plan names for the subscription tiers.
 const PLAN_NAMES: Record<string, string> = {
@@ -45,6 +50,71 @@ export default function AccountPage() {
   const [isResetting, setIsResetting] = useState(false)
 
   const subscription = authority?.subscription ?? null
+  const billedByApple = subscription?.billingSource === "apple"
+  const billedByStripe =
+    Boolean(subscription?.stripeCustomerId) &&
+    subscription?.billingSource !== "apple" &&
+    subscription?.billingSource !== "free"
+  const onIPhone = isAppStoreBillingPlatform()
+  const [isOpeningBilling, setIsOpeningBilling] = useState(false)
+  const [isRestoring, setIsRestoring] = useState(false)
+
+  // App Store subscribers manage theirs in Apple's settings; Stripe
+  // subscribers on Stripe's billing page.
+  const handleManageSubscription = async () => {
+    setIsOpeningBilling(true)
+    try {
+      if (billedByApple) {
+        await manageAppStoreSubscription()
+        await refreshAuthority().catch(() => {})
+        return
+      }
+      const { url } = await apiFetch<{ url: string }>(API_ENDPOINTS.subscription.billingPortal, {
+        method: "POST",
+        timeout: 30_000,
+        body: JSON.stringify({}),
+      })
+      if (isNativeApp) {
+        const { Browser } = await import("@capacitor/browser")
+        await Browser.open({ url })
+      } else {
+        window.location.href = url
+      }
+    } catch (err: any) {
+      toast({
+        title: "Couldn't open your subscription",
+        description: err?.message || "Check your connection and try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsOpeningBilling(false)
+    }
+  }
+
+  const handleRestorePurchases = async () => {
+    setIsRestoring(true)
+    try {
+      const result = await restoreAppStorePurchases()
+      await refreshAuthority().catch(() => {})
+      toast({
+        title: result.linked > 0 ? "Purchases restored" : "Nothing to restore",
+        description:
+          result.linked > 0
+            ? "Your App Store subscription is linked to this account."
+            : result.belongsElsewhere > 0
+              ? "This Apple ID's subscription belongs to a different 521 account."
+              : "This Apple ID doesn't have a 521 subscription.",
+      })
+    } catch (err: any) {
+      toast({
+        title: "Couldn't restore purchases",
+        description: err?.message || "Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsRestoring(false)
+    }
+  }
   const isLoadingSubscription = authorityStatus === "loading" || authorityStatus === "idle"
 
 const handleLogout = async () => {
@@ -280,6 +350,32 @@ const handleLogout = async () => {
                       : "No active subscription is linked to this account right now."}
                   </p>
                 )}
+                {!isLoadingSubscription && (billedByStripe || (billedByApple && onIPhone)) ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => void handleManageSubscription()}
+                    disabled={isOpeningBilling}
+                  >
+                    {isOpeningBilling ? "Opening..." : "Manage subscription"}
+                  </Button>
+                ) : null}
+                {!isLoadingSubscription && billedByApple && !onIPhone ? (
+                  <p className="text-sm text-muted-foreground">
+                    Billed through the App Store. Manage it on your iPhone in Settings → Apple ID → Subscriptions.
+                  </p>
+                ) : null}
+                {!isLoadingSubscription && onIPhone && !billedByStripe ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleRestorePurchases()}
+                    disabled={isRestoring}
+                    className="block text-sm text-primary underline underline-offset-2"
+                  >
+                    {isRestoring ? "Restoring..." : "Restore purchases"}
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -361,6 +457,20 @@ const handleLogout = async () => {
               . On that date, your account and all associated data will be permanently deleted and cannot be recovered.
             </DialogDescription>
           </DialogHeader>
+          {billedByApple ? (
+            <div className="space-y-2 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-left text-sm">
+              <p className="font-medium text-foreground">Cancel your App Store subscription too</p>
+              <p className="text-muted-foreground">
+                Deleting your account doesn&apos;t stop Apple from billing you. Cancel the 521
+                subscription in your iPhone&apos;s Settings → Apple ID → Subscriptions.
+              </p>
+              {onIPhone ? (
+                <Button variant="outline" size="sm" className="w-full" onClick={() => void handleManageSubscription()}>
+                  Open subscription settings
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           <div className="space-y-3 text-left">
             <div className="space-y-2">
               <Label htmlFor="delete-password">Confirm with your password</Label>

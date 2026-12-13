@@ -13,6 +13,7 @@ class BridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(CrashReportsPlugin())
         bridge?.registerPluginInstance(NativeSpeechPlugin())
         bridge?.registerPluginInstance(VoiceLaunchPlugin())
+        bridge?.registerPluginInstance(AppStorePurchasesPlugin())
 
         // WKWebView's own pinch gesture recognizer can zoom the page even
         // when the HTML viewport meta tag says user-scalable=no — the meta

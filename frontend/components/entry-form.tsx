@@ -19,7 +19,7 @@ import { EntrySchema, IncomeBreakdownSchema, type IncomeCategory, type PaymentMe
 import { EntryFormVisibility, resolveEntryFormVisibility, } from "@shared/entryVisibility";
 import { getCurrentEntryPeriod } from "@shared/payPeriods";
 import { isProcessingFeeTrackingOn } from "@shared/processingFees";
-import { keptTipsFrom, suggestTipOut } from "@shared/tipOuts";
+import { keptTipsFrom, suggestTipOut, tipOutFromKept } from "@shared/tipOuts";
 import { getShiftRestaurantNumbers, keptShare } from "@shared/restaurantNumbers";
 import { useEntriesStore } from "@/lib/stores/useEntriesStore";
 import { useSettingsStore } from "@/lib/stores/useSettingsStore";
@@ -46,6 +46,7 @@ import { planVoiceFill, voiceCurrentFor, voiceFieldsFor, voiceHintsFor, VOICE_SO
 import { useVoiceEntryStore } from "@/lib/stores/useVoiceEntryStore";
 import { useVoiceHandoffStore } from "@/lib/stores/useVoiceHandoffStore";
 import { scrollToVoiceReview, VoiceReviewFooter, VoiceReviewLabel, type VoiceAsk } from "@/components/voice-review";
+import TipSheetImport, { type TipSheetFill } from "@/components/tip-sheet-import";
 import { VoicePauseHint, voiceDoneClass } from "@/components/voice-pause-hint"
 function enforceHHMM(raw: string): string {
     const digits = raw.replace(/\D/g, "");
@@ -186,6 +187,9 @@ export default function EntryForm() {
         // rule stops filling it (see effectiveTipOut).
         tipOut: "",
         tipOutTouched: false,
+        // Charge tips the person kept, when the tip-out is worked out from it
+        // (tipOutRule basis "kept"): tipped out = tips − keptCharge.
+        keptCharge: "",
         tipIn: "",
         // W2 restaurant numbers (never pay; shared/restaurantNumbers.ts)
         sales: "",
@@ -305,7 +309,22 @@ export default function EntryForm() {
         reportedCash: form.reportedCash,
         sales: visibility?.mode === "w2" && visibility.showSales ? form.sales : "",
     });
-    const effectiveTipOut = form.tipOutTouched ? form.tipOut : suggestedTipOut != null ? suggestedTipOut.toFixed(2) : "";
+    // "From the charge tips I kept": the kept box decides the tip-out. A
+    // tip-out filled another way (voice, a tip sheet) stands until the kept
+    // box is typed in.
+    const tipOutFromKeptMode = visibility?.mode === "w2" && visibility.showTipOut && visibility.tipOutFromKept;
+    const keptChargeTyped = form.keptCharge.trim() !== "";
+    const keptResult = tipOutFromKeptMode && keptChargeTyped ? tipOutFromKept(form.tips, form.keptCharge) : null;
+    const keptTooMuch = keptResult === "tooMuch";
+    const effectiveTipOut = tipOutFromKeptMode
+        ? keptChargeTyped
+            ? typeof keptResult === "number" ? keptResult.toFixed(2) : ""
+            : form.tipOutTouched ? form.tipOut : ""
+        : form.tipOutTouched ? form.tipOut : suggestedTipOut != null ? suggestedTipOut.toFixed(2) : "";
+    // What the kept box shows: what was typed, else what a filled tip-out implies.
+    const keptChargeShown = keptChargeTyped || !form.tipOutTouched || form.tipOut.trim() === "" || form.tips.trim() === ""
+        ? form.keptCharge
+        : String(Math.max(Math.round((parseMoney(form.tips) - parseMoney(form.tipOut)) * 100) / 100, 0));
     const keptTipsNote = (() => {
         if (visibility?.mode !== "w2")
             return null;
@@ -613,12 +632,17 @@ export default function EntryForm() {
         if (field === "tipOut") {
             // A said tip-out wins over the settings rule's fill-in.
             const base = mode === "add" ? parseMoney(prev.tipOutTouched ? prev.tipOut : "") : 0;
-            return { ...prev, tipOut: asText(base + amount), tipOutTouched: true };
+            return { ...prev, tipOut: asText(base + amount), tipOutTouched: true, keptCharge: "" };
         }
         if (field === "covers") {
             // A count of guests: whole numbers only.
             const covers = Math.round((mode === "add" ? parseMoney(prev.covers) : 0) + amount);
             return { ...prev, covers: covers > 0 ? String(covers) : "" };
+        }
+        if (field === "keptCharge") {
+            // The kept box decides the tip-out from here on.
+            const base = mode === "add" ? parseMoney(prev.keptCharge) : 0;
+            return { ...prev, keptCharge: asText(base + amount), tipOut: "", tipOutTouched: false };
         }
         const simple = field as "tips" | "reportedCash" | "unreportedCash" | "posTips" | "cashTips" | "tipIn" | "sales";
         return { ...prev, [simple]: asText((mode === "add" ? parseMoney(prev[simple]) : 0) + amount) };
@@ -631,7 +655,7 @@ export default function EntryForm() {
         }
         // "No tip-out": empty, and the rule doesn't fill it back in.
         if (field === "tipOut")
-            return { ...prev, tipOut: "", tipOutTouched: true };
+            return { ...prev, tipOut: "", tipOutTouched: true, keptCharge: "" };
         return { ...prev, [field]: "" };
     }, []);
     /** Outlines the filled boxes for a moment so it's clear what changed. */
@@ -686,7 +710,7 @@ export default function EntryForm() {
                         hours: visibility.mode === "w2" ? current.hours : current.independentHours,
                         positionId: current.positionId,
                         amounts: {
-                            ...Object.fromEntries([...VOICE_SOURCE_FIELDS, "posTips", "cashTips", "tips", "reportedCash", "unreportedCash", "tipIn", "sales", "covers"]
+                            ...Object.fromEntries([...VOICE_SOURCE_FIELDS, "posTips", "cashTips", "tips", "reportedCash", "unreportedCash", "tipIn", "sales", "covers", "keptCharge"]
                                 .map((field) => [field, String((current as Record<string, unknown>)[field] ?? "")])),
                             // The tip-out box shows the rule's fill-in until it's typed in.
                             tipOut: current.tipOutTouched
@@ -977,6 +1001,7 @@ export default function EntryForm() {
             unreportedCash: "",
             tipOut: "",
             tipOutTouched: false,
+            keptCharge: "",
             tipIn: "",
             sales: "",
             covers: "",
@@ -1031,6 +1056,13 @@ export default function EntryForm() {
     /** ------------------------------------------------
      * SUBMISSION HANDLER
      * ------------------------------------------------ */
+    // Tip sheet saves (TipSheetImport): who's waiting for the result, the id
+    // of the entry just made, and a note shown above the form.
+    const tipSheetSaveRef = useRef<((id: string | null) => void) | null>(null);
+    const createdEntryIdRef = useRef<string | null>(null);
+    const handleSubmitRef = useRef<((e: React.FormEvent) => Promise<void>) | null>(null);
+    const [tipSheetSubmitNonce, setTipSheetSubmitNonce] = useState(0);
+    const [tipSheetNote, setTipSheetNote] = useState<string | null>(null);
     const handleSubmit = useCallback(async (e: React.FormEvent) => {
         e.preventDefault();
         if (submitting || !settings || !visibility || !activeWorkspace)
@@ -1040,6 +1072,10 @@ export default function EntryForm() {
         if (voiceQuestions.length > 0) {
             setVoiceNotes(["Pick where each amount goes above, or tap Skip, then add the entry."]);
             document.getElementById(`voice-question-${voiceQuestions[0].id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+            return;
+        }
+        if (keptTooMuch) {
+            document.getElementById("keptCharge")?.scrollIntoView({ behavior: "smooth", block: "center" });
             return;
         }
         submitTraceRef.current = createProfileTrace("entry_create", {
@@ -1287,7 +1323,7 @@ export default function EntryForm() {
                     incomeTemplate,
                 });
             } else {
-                await entriesService.createEntry(activeWorkspaceId, parseResult.data, {
+                const created = await entriesService.createEntry(activeWorkspaceId, parseResult.data, {
                     trace: submitTraceRef.current
                         ? {
                             traceId: submitTraceRef.current.traceId,
@@ -1295,9 +1331,16 @@ export default function EntryForm() {
                         }
                         : null,
                 });
+                createdEntryIdRef.current = created?.id ?? null;
             }
             setSuccess(true);
             submitTraceRef.current.mark("entry_create.ui_success");
+            // A tip sheet's shift (TipSheetImport) waits for the new entry's id for Undo.
+            if (tipSheetSaveRef.current && createdEntryIdRef.current) {
+                tipSheetSaveRef.current(createdEntryIdRef.current);
+                tipSheetSaveRef.current = null;
+            }
+            setTipSheetNote(null);
             // New names join the shared list (Settings → Other income names)
             // so they're suggested next time, here and in the bank review.
             if (activeWorkspace.type === "independent") {
@@ -1334,8 +1377,62 @@ export default function EntryForm() {
         finally {
             submitTraceRef.current?.mark("entry_create.complete");
             setSubmitting(false);
+            // Didn't save (a check stopped it, or it failed): the tip sheet shows the form instead.
+            if (tipSheetSaveRef.current) {
+                tipSheetSaveRef.current(null);
+                tipSheetSaveRef.current = null;
+            }
         }
-    }, [form, submitting, visibility, settings, activeWorkspace, activeWorkspaceId, repeatSourceField, repeatCadence, repeatEndDate, getRecurringIneligibilityReason, buildClearedFormState, rateOptions, voiceQuestions]);
+    }, [form, submitting, visibility, settings, activeWorkspace, activeWorkspaceId, repeatSourceField, repeatCadence, repeatEndDate, getRecurringIneligibilityReason, buildClearedFormState, rateOptions, voiceQuestions, keptTooMuch]);
+    handleSubmitRef.current = handleSubmit;
+    // A tip sheet (TipSheetImport): fill the W-2 boxes, then save through the
+    // same handleSubmit as a tap on Add entry, once the filled form renders.
+    const fillFromTipSheet = useCallback((fill: Partial<TipSheetFill> & { date: string }) => {
+        const text = (n: number | null | undefined) => (n != null && n > 0 ? String(n) : "");
+        setVoiceQuestions([]);
+        setRepeatSourceField(null);
+        setForm((prev) => ({
+            ...prev,
+            date: fill.date,
+            tips: text(fill.tips),
+            reportedCash: text(fill.reportedCash),
+            unreportedCash: text(fill.unreportedCash),
+            tipOut: text(fill.tipOut),
+            tipOutTouched: true,
+            keptCharge: "",
+            tipIn: "",
+            sales: text(fill.sales),
+            hours: fill.hours != null ? String(fill.hours) : prev.hours,
+        }));
+    }, []);
+    const saveTipSheetShift = useCallback((fill: TipSheetFill) => new Promise<string | null>((resolve) => {
+        if (submitting) {
+            resolve(null);
+            return;
+        }
+        fillFromTipSheet(fill);
+        createdEntryIdRef.current = null;
+        tipSheetSaveRef.current = (id) => {
+            if (!id) {
+                // Show what stopped it in the form, filled, rather than lose it.
+                setExpanded(true);
+                setTipSheetNote("This shift didn't save. Check it, then tap Add entry.");
+            }
+            resolve(id);
+        };
+        setTipSheetSubmitNonce((n) => n + 1);
+    }), [fillFromTipSheet, submitting]);
+    const fillFormFromTipSheet = useCallback((fill: Partial<TipSheetFill> & { date: string }, note: string) => {
+        fillFromTipSheet(fill);
+        setTipSheetNote(note);
+        setExpanded(true);
+        window.setTimeout(() => document.querySelector('[data-tour="entry-form"]')?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    }, [fillFromTipSheet]);
+    useEffect(() => {
+        if (tipSheetSubmitNonce === 0 || !tipSheetSaveRef.current)
+            return;
+        void handleSubmitRef.current?.({ preventDefault() { } } as React.FormEvent);
+    }, [tipSheetSubmitNonce]);
     /** ------------------------------------------------
      * FORM UI
      * ------------------------------------------------ */
@@ -1370,6 +1467,7 @@ export default function EntryForm() {
         </button>
 
         <div className="flex shrink-0 items-center gap-2">
+          {visibility.mode === "w2" && settings.w2?.isTippedEmployee && activeWorkspaceId ? (<TipSheetImport workspaceId={activeWorkspaceId} visibility={visibility} tipSheetName={settings.w2?.tipSheetName ?? null} disabled={submitting} saveShift={saveTipSheetShift} fillForm={fillFormFromTipSheet}/>) : null}
           {speech.supported ? (voiceListening
                 ? (<Button type="button" size="icon" className={voiceDoneClass("size-10 shrink-0 animate-pulse rounded-full bg-[#2FA866] text-white hover:bg-[#2FA866]/90", speech.paused)} onClick={speech.done} aria-label="Stop and fill in">
                     <Square className="fill-current"/>
@@ -1415,6 +1513,8 @@ export default function EntryForm() {
 
           {voiceFilled ? <VoiceReviewLabel id="voice-entry-review"/> : null}
 
+          {tipSheetNote ? (<p className="rounded-2xl bg-muted px-4 py-3 text-sm text-foreground" aria-live="polite">{tipSheetNote}</p>) : null}
+
           {!voiceFilled ? (<>
             {voiceNotes.map((note) => (<p key={note} className="px-1 text-sm text-muted-foreground">{note}</p>))}
             </>) : null}
@@ -1443,8 +1543,13 @@ export default function EntryForm() {
           {/* W-2 UI continues to use legacy visibility flags */}
           {visibility?.mode === "w2" && (<>
           {visibility?.showTips && (<div className={W2_ROW}>
-              <Label htmlFor="tips" className={W2_LABEL}>Credit card tips</Label>
-              <Input id="tips" type="number" step="0.01" inputMode="decimal" placeholder="0.00" value={form.tips} onChange={(e) => setForm({ ...form, tips: e.target.value })} className={W2_INPUT}/>
+              {/* The label may wrap (the hint drops to its own line on a phone);
+                  the amount box never shrinks, or "241.80" clips to "241.8". */}
+              <Label htmlFor="tips" className="flex min-w-0 flex-wrap items-baseline gap-0 text-sm font-normal leading-snug text-muted-foreground">
+                <span className="mr-1.5 whitespace-nowrap">Total charge tips</span>
+                {visibility.showTipOut && (<span className="whitespace-nowrap text-xs">(before tipping out)</span>)}
+              </Label>
+              <Input id="tips" type="number" step="0.01" inputMode="decimal" placeholder="0.00" value={form.tips} onChange={(e) => setForm({ ...form, tips: e.target.value })} className={`${W2_INPUT} shrink-0`}/>
             </div>)}
 
           {/* W-2 Hours Section */}
@@ -1528,7 +1633,20 @@ export default function EntryForm() {
               <Input id="covers" type="number" step="1" min={0} inputMode="numeric" placeholder="0" value={form.covers} onChange={(e) => setForm({ ...form, covers: wholeNumberText(e.target.value) })} className={W2_INPUT}/>
             </div>)}
 
-          {visibility?.showTipOut && (<div className={W2_ROW}>
+          {visibility?.showTipOut && visibility.tipOutFromKept && (<>
+              <div className={W2_ROW}>
+                <Label htmlFor="keptCharge" className={W2_LABEL}>Charge tips you kept</Label>
+                <Input id="keptCharge" type="number" step="0.01" inputMode="decimal" placeholder="0.00" value={keptChargeShown} onChange={(e) => setForm({ ...form, keptCharge: e.target.value, tipOut: "", tipOutTouched: false })} aria-invalid={keptTooMuch || undefined} aria-describedby={keptTooMuch ? "keptChargeError" : undefined} className={W2_INPUT}/>
+              </div>
+              {keptTooMuch ? (<p id="keptChargeError" className="px-4 text-right text-xs text-destructive">
+                  Can't be more than your total charge tips.
+                </p>) : (<div className="flex items-baseline justify-between gap-3 px-4 text-sm">
+                  <span className="text-muted-foreground">Tipped out</span>
+                  <span className="font-medium tabular-nums text-foreground" aria-live="polite">{effectiveTipOut !== "" ? formatCurrency(parseMoney(effectiveTipOut)) : "—"}</span>
+                </div>)}
+            </>)}
+
+          {visibility?.showTipOut && !visibility.tipOutFromKept && (<div className={W2_ROW}>
               <Label htmlFor="tipOut" className={W2_LABEL}>
                 Tipped out
                 {!form.tipOutTouched && suggestedTipOut != null && tipOutRule && (<span className="ml-1.5 text-xs">({formatRulePercent(tipOutRule.percent)}% of {tipOutRule.basis === "sales" ? "sales" : "tips"})</span>)}

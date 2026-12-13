@@ -399,7 +399,7 @@ export default function HomePage() {
           <EntryForm />
         </div>
         <div data-tour="records">
-          <AllRecordsSection kind="entries" count={entries.length} defaultOpen className=""/>
+          <AllRecordsSection kind="entries" count={entries.length} className=""/>
         </div>
       </main>
       <HomeTour />

@@ -13,9 +13,15 @@ import { CASTLE_DURATION, CastleAd } from "./castle/CastleAd"
 import { DURATION, FPS } from "./theme"
 import { BSP_DURATION, BookShowPay } from "./bsp/BookShowPay"
 import { CleanShot } from "./bsp/Clean"
+import { SHIFT_STATS_DURATION, ShiftStats } from "./w2/ShiftStats"
+import { NAPKIN_DURATION, NapkinMath } from "./w2/NapkinMath"
+import { WORTH_DURATION, WorthIt } from "./w2/WorthIt"
 
 export const RemotionRoot: React.FC = () => (
   <>
+    <Composition id="WorthItVertical" component={WorthIt} durationInFrames={WORTH_DURATION} fps={FPS} width={1080} height={1920} />
+    <Composition id="NapkinMathVertical" component={NapkinMath} durationInFrames={NAPKIN_DURATION} fps={FPS} width={1080} height={1920} />
+    <Composition id="ShiftStatsVertical" component={ShiftStats} durationInFrames={SHIFT_STATS_DURATION} fps={FPS} width={1080} height={1920} />
     <Composition id="BookShowPayVertical" component={BookShowPay} durationInFrames={BSP_DURATION} fps={FPS} width={1080} height={1920} />
     <Composition id="CleanShot" component={CleanShot} defaultProps={{ file: "06-owner-calendar.png", kind: "app" as const }} durationInFrames={1} fps={FPS} width={1206} height={2622} />
     <Composition id="BookShowPaySquare" component={BookShowPay} durationInFrames={BSP_DURATION} fps={FPS} width={1080} height={1080} />

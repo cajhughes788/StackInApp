@@ -63,7 +63,9 @@ export const W2HoursGoal = z.object({
 // "tips" = card tips + reported cash tips; "sales" needs the sales box
 // (feature 2) and is ignored until a shift has sales.
 export const TipOutRule = z.object({
-  basis: z.enum(["tips", "sales"]),
+  // "kept": no percent; the form asks for the charge tips the person kept
+  // and works out the tip-out from the total (shared/tipOuts.ts).
+  basis: z.enum(["tips", "sales", "kept"]),
   percent: z.number().min(0).max(100),
 })
 
@@ -107,6 +109,9 @@ export const W2Settings = z.object({
   askTipOut: z.boolean().optional(),
   askTipIn: z.boolean().optional(),
   tipOutRule: TipOutRule.nullable().optional(),
+  // The person's own line on their restaurant's tip-out sheet ("Name
+  // (Number)"), picked the first time a sheet is read (shared/tipSheet.ts).
+  tipSheetName: z.string().max(120).nullable().optional(),
 
   // Restaurant numbers per shift: sales (for tip %) and covers / guests.
   // Off unless turned on; they never change pay or taxes.

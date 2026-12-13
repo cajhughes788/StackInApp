@@ -6,6 +6,7 @@ import { VoiceInvoiceRequestSchema } from "@shared/voiceInvoice"
 import { VoiceBookingRequestSchema } from "@shared/voiceBooking"
 import { VoiceClientRequestSchema } from "@shared/voiceClient"
 import { VoiceAskRequestSchema } from "@shared/voiceAsk"
+import { TipSheetRequestSchema } from "@shared/tipSheet"
 import { assertWorkspaceMembership } from "../lib/workspaceMembership"
 import { BadRequestError, UnauthorizedError, sendHttpError } from "../lib/httpErrors"
 import { parseVoiceEntry, releaseVoiceFill, reserveVoiceFill } from "../services/voiceEntryService"
@@ -76,6 +77,19 @@ export async function parseVoiceEntryHandler(req: Request, res: Response): Promi
       }
       await reserveVoiceFill(uid)
       const result = await parseVoiceClient(client.data)
+      res.status(200).json({ ok: true, result })
+      return
+    }
+    if (req.body?.kind === "tipSheet") {
+      // A tip-out sheet screenshot (shared/tipSheet.ts): read once, never stored.
+      const sheet = TipSheetRequestSchema.safeParse(req.body)
+      if (!sheet.success) {
+        sendHttpError(res, new BadRequestError("Invalid tip sheet"), "parseVoiceEntry")
+        return
+      }
+      await reserveVoiceFill(uid)
+      const { readTipSheet } = await import("../services/tipSheetService.js")
+      const result = await readTipSheet(sheet.data)
       res.status(200).json({ ok: true, result })
       return
     }

@@ -15,7 +15,7 @@ import { useExpenseFocusStore } from "@/lib/stores/useExpenseFocusStore"
 export default function AllRecordsSection({ kind, count, defaultOpen = false, className = "order-5" }: {
     kind: "entries" | "expenses";
     count: number;
-    /** W-2 home edits only through the grid, so it starts open there. */
+    /** Starts collapsed unless a page asks otherwise. */
     defaultOpen?: boolean;
     className?: string;
 }) {

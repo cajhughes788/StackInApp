@@ -20,6 +20,8 @@ export interface SubscriptionCapabilities {
   maxWorkspaces: number | "unlimited"
 }
 
+export type SubscriptionBillingSource = "stripe" | "apple" | "free"
+
 /**
  * Firestore representation of a user's subscription.
  * Stored at: users/{uid}/subscription/current
@@ -27,6 +29,14 @@ export interface SubscriptionCapabilities {
 export interface SubscriptionDoc {
   tier: SubscriptionTier
   status: "active" | "trialing" | "past_due" | "canceled"
+  /**
+   * Who bills it: Stripe (web, and iPhone before App Store purchases),
+   * Apple (an App Store subscription bought in the iPhone app), or nobody
+   * (Essential started on iPhone, which is free). Missing means Stripe.
+   */
+  billingSource?: SubscriptionBillingSource
+  /** Apple's id for the subscription, the same across renewals. */
+  appleOriginalTransactionId?: string
   stripeCustomerId?: string
   stripeSubscriptionId?: string
   cancelAtPeriodEnd?: boolean

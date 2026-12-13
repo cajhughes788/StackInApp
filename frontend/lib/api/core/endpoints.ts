@@ -159,6 +159,9 @@ export const API_ENDPOINTS = {
   subscription: {
     get: "https://getsubscription-3lc2fwdgwq-uc.a.run.app",
     createCheckoutSession: "https://createcheckoutsession-3lc2fwdgwq-uc.a.run.app",
+    // New functions — confirm the URLs in the Firebase console after first deploy.
+    apple: "https://applesubscription-3lc2fwdgwq-uc.a.run.app",
+    billingPortal: "https://createbillingportalsession-3lc2fwdgwq-uc.a.run.app",
   },
 
   user: {

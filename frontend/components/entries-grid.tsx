@@ -389,7 +389,7 @@ export default function EntriesGrid() {
         {visibility.mode === "w2" && (<>
     {/* TIPS */}
     {visibility.showTips && (<th className={`${thBase} text-center sm:text-right`}>
-        <ResponsiveHeader desktopLabel="Tips"/>
+        <ResponsiveHeader desktopLabel="Charge Tips" mobileLines={["Charge", "Tips"]}/>
       </th>)}
 
     {/* HOURS + RATE */}

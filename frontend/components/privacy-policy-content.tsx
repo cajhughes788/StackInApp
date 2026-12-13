@@ -8,7 +8,7 @@ const PRIVACY_SECTIONS: Array<{ title: string; paragraphs: string[] }> = [
       "Because 521 is designed for income and tax-related recordkeeping, we collect financial information you enter, such as income, expenses, deductions, tax profile information, pay period details, and related bookkeeping records.",
       "If you connect a bank account using Plaid, Plaid transmits certain account and transaction information to us on your behalf — such as account balances, transaction history, and merchant and category details — so that 521 can help you review and categorize that activity. We do not receive or store your online banking username or password; those credentials are entered directly with Plaid or your financial institution and are never shared with us. Plaid's own use of your information is governed by Plaid's End User Privacy Policy, available at plaid.com/legal. When we can't otherwise suggest a category for a bank transaction, we may send the merchant's business name and the bank's category label to an AI service provider to suggest one; we do not send amounts, dates, account details, or information that identifies you.",
       "If you use receipt capture or upload features, we collect the photos you provide and information extracted from them (such as merchant name, date, and amount) to help create or organize expense records. Receipt images are processed using a third-party optical character recognition service to extract this information.",
-      "If you subscribe to a paid plan, our payment processor collects and processes your payment card details directly; we do not receive or store your full card number.",
+      "If you subscribe to a paid plan, our payment processor collects and processes your payment card details directly; we do not receive or store your full card number. If you subscribe in the iPhone app, Apple processes the payment through your Apple ID and shares with us only the details of the subscription, such as the plan, its dates, whether it renews, and any refund, so that we can turn on and manage your access; we do not receive your payment details from Apple.",
       "If you create invoices, we collect the invoice details you enter, such as line items, amounts, due dates, notes, and your business details, along with the delivery and payment status of each invoice.",
       "If you use Charge now, we collect the amount, an optional description, an optional customer name, and whether and how it was paid.",
       "If you use booking, we collect the services, prices, hours, location, and booking settings you set up, and the details of the appointments made, such as the client, service, date and time, deposit, and status.",
@@ -56,6 +56,7 @@ const PRIVACY_SECTIONS: Array<{ title: string; paragraphs: string[] }> = [
       "We share information with the following categories of service providers, only as needed for them to perform their function on our behalf and under obligations to protect your information:",
       "Plaid Inc. — to enable bank account connectivity and retrieve transaction and account data you authorize us to access.",
       "Payment processing providers (including Stripe) — to process subscription payments and billing, to set up the payment accounts you use to accept payments, and to process invoice payments, appointment deposits, Charge now payments, refunds, and payouts. Stripe's own use of information is governed by its privacy policy, available at stripe.com/privacy.",
+      "Apple Inc. — to sell and bill subscriptions bought in the iPhone app through the App Store. Apple's own use of information is governed by its privacy policy, available at apple.com/legal/privacy.",
       "Cloud infrastructure providers (including Google Cloud Platform and Firebase) — for hosting, databases, authentication, file storage, and push notification delivery.",
       "Optical character recognition and document-processing providers (including Amazon Web Services) — to extract information from receipt images you upload.",
       "AI service providers (including Anthropic) — to suggest expense categories for bank transactions, using only the merchant's business name and the bank's category label, and to turn the text of an entry you say out loud into form fields.",
@@ -131,7 +132,7 @@ export default function PrivacyPolicyContent() {
           <strong className="text-foreground">Effective Date:</strong> 09/06/2026
         </p>
         <p>
-          <strong className="text-foreground">Last Updated:</strong> 11/05/2026
+          <strong className="text-foreground">Last Updated:</strong> 12/08/2026
         </p>
       </section>
 

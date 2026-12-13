@@ -23,6 +23,7 @@ export const VOICE_AMOUNT_TARGETS = [
   "cardTips",
   "reportedCash",
   "tipOut",
+  "keptCardTips",
   "tipIn",
   "sales",
   "covers",

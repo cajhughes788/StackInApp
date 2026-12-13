@@ -16,7 +16,7 @@ export default function TermsContent({
       <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4 text-sm leading-relaxed text-muted-foreground">
         <section>
           <p><strong>Effective Date:</strong> 04/27/2026</p>
-          <p><strong>Last Updated:</strong> 10/29/2026</p>
+          <p><strong>Last Updated:</strong> 12/08/2026</p>
           <p><strong>Owner:</strong> Optivium AI Solutions LLC</p>
         </section>
 
@@ -277,7 +277,16 @@ export default function TermsContent({
         </section>
 
         <section>
-          <h3 className="font-semibold text-foreground">16. Device Platforms</h3>
+          <h3 className="font-semibold text-foreground">16. Subscriptions, Billing, and Device Platforms</h3>
+          <p>
+            Paid plans start with a 30-day free trial for new subscribers. You won&apos;t be charged during the trial; when it ends, your plan renews automatically at the price shown when you subscribed unless you cancel before the trial ends. A promotional code, where offered, replaces the trial with the promotion&apos;s terms (for example, a free first year) and is limited to the number of redemptions stated in the offer.
+          </p>
+          <p>
+            If you subscribe in the 521 iPhone app, your subscription is sold and billed by Apple through your Apple ID. Payment is charged to your Apple ID when the free trial or promotional period ends, and the subscription renews automatically each month unless you turn off auto-renew at least 24 hours before the end of the current period. You can manage or cancel it in your device&apos;s Settings under your Apple ID, Subscriptions. Refunds for App Store purchases are handled by Apple under its policies. Deleting the app or your 521 account does not cancel an App Store subscription; you must cancel it with Apple.
+          </p>
+          <p>
+            If you subscribe on our website, your subscription is billed by our payment processor, Stripe, and you can manage or cancel it from your account page. Unless required by law or expressly stated by us, fees are non-refundable once charged, and canceling stops future renewals without refunding the current period.
+          </p>
           <p>
             If you download or access 521 through a third-party device platform or
             distributor, you acknowledge that the platform provider is not a party to these terms

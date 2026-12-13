@@ -8,6 +8,21 @@ Two motion ads built with [Remotion](https://remotion.dev) (React → MP4):
   pulse lines in `src/built/foundation.tsx`, timing in `src/BuiltOnBooks.tsx`. The category cloud
   uses the app's real categories from `shared/expenseCategories.ts`; update `CATEGORIES` if they change.
 - **Booking ad** (36 s, `npm run render`): the earlier booking-first cut, described below.
+- **Shift stats** (14.9 s, vertical only, `npm run render:stats`): the W-2 server stats. A made-up thermal
+  end-of-shift slip on a dark wood table (PT Mono print, thermal-ink filter, torn top, fold, tilt); its four numbers lift off and drop into the real Add entry form, the tip %
+  lifts out of the form, then the stat sheet and end card. `src/w2/ShiftStats.tsx`; the form is
+  `public/w2/form-clean.png`, captured in the iPhone 17 Pro Simulator with the same made-up numbers
+  (sales $1,184.50, charge tips $241.80, 18 covers, $35.50 tipped out), two captures stitched, the
+  pay card above the form cut out, and the clipped tips value redrawn. Change a number and the
+  receipt, chips and tiles change with it, but the form is a picture: recapture it too.
+
+- **Which shifts are worth it?** (24 s, vertical only, `npm run render:worth`): the W-2 month forecast, built on
+  "every number is from your own shifts". This week's shifts fanned out, the wall of all 58 shifts (last 12 weeks),
+  the wall sorting into weekday columns that become averages, × days left = the rest of the month, which drops into
+  the real "This month" card. `src/w2/WorthIt.tsx`. The history is made up and seeded in `scripts/forecast-data.ts`,
+  run through the app's own `shared/monthForecast.ts` (`npm run forecast-data` writes `src/w2/forecast-data.json`);
+  `public/w2/forecast-card.png` is the app's `MonthForecastBlock` showing that same history, captured in the
+  iPhone 17 Pro Simulator from a temporary page. Change the history: rerun `npm run forecast-data` and recapture the card.
 
 ## Booking ad
 

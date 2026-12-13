@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 
 import {
   Select,
@@ -34,6 +34,9 @@ export default function PeriodSelector() {
   const settings = useSettingsData(activeWorkspaceId)
   const selectedPeriod = useSelectedPeriod(activeWorkspaceId)
   const setSelectedPeriod = usePeriodSelectionStore((s) => s.setSelectedPeriod)
+  // Room the list leaves at the top of the screen, so a list that opens
+  // upward stops below the app's top bar instead of sliding under it.
+  const [topClearance, setTopClearance] = useState(8)
 
   const periods = useMemo(() => {
     if (!settings || !activeWorkspace) return []
@@ -50,6 +53,18 @@ export default function PeriodSelector() {
   return (
     <div className="mb-4">
       <Select
+        onOpenChange={(open) => {
+          if (!open) return
+          const header = document.querySelector(".stackin-safe-header")
+          const headerBottom = header ? header.getBoundingClientRect().bottom : 0
+          // The bar hides while scrolling; then the status bar is the edge.
+          const probe = document.createElement("div")
+          probe.style.cssText = "position:fixed;visibility:hidden;padding-top:var(--safe-area-inset-top)"
+          document.body.appendChild(probe)
+          const safeTop = parseFloat(getComputedStyle(probe).paddingTop) || 0
+          probe.remove()
+          setTopClearance(Math.max(headerBottom, safeTop, 0) + 8)
+        }}
         value={activePeriodId}
         onValueChange={(value) => {
           const period = periods.find((candidate) => candidate.periodId === value)
@@ -61,7 +76,7 @@ export default function PeriodSelector() {
         <SelectTrigger className="w-fit gap-1.5 border-none bg-transparent px-0 text-lg font-semibold text-foreground shadow-none hover:bg-transparent focus:ring-0 [&_svg:not([class*='text-'])]:text-foreground">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent collisionPadding={{ top: topClearance, bottom: 8 }}>
           {periods.map((period) => (
             <SelectItem key={period.periodId} value={period.periodId}>
               <span className="inline-flex items-center">

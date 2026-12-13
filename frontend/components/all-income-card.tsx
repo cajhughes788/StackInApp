@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useMemo, useState } from "react"
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react"
 
 import Expand from "@/components/expand"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -27,10 +27,11 @@ import { getCalendarMonthBucketAt, getCalendarMonthBucketFromDate } from "@share
 // workspace's own month picker: moving either moves the other, and a row
 // opens that workspace on the same month. W-2 workspaces use pay periods,
 // so on one of those this card keeps its own month. Only workspaces with
-// money recorded that month are listed. The list starts collapsed.
-
-// v2: the list now starts collapsed, so earlier "open" choices are reset.
-const OPEN_STORAGE_KEY = "all-income-card-open-v2"
+// money recorded that month are listed.
+//
+// The card starts folded into a small "All income" pill. Tapping it shows the
+// month total; tapping "N workspaces" lists them. Both start closed on every
+// visit, and the open card has its own close button.
 
 function currentMonthKey(): string {
   const now = new Date()
@@ -48,22 +49,6 @@ function monthName(month: string, withYear: boolean): string {
     month: "long",
     ...(withYear ? { year: "numeric" } : {}),
   }).format(new Date(year, monthNumber - 1, 1))
-}
-
-function readOpenPreference(): boolean {
-  try {
-    return window.localStorage.getItem(OPEN_STORAGE_KEY) === "open"
-  } catch {
-    return false
-  }
-}
-
-function writeOpenPreference(open: boolean) {
-  try {
-    window.localStorage.setItem(OPEN_STORAGE_KEY, open ? "open" : "closed")
-  } catch {
-    // ignore storage failures
-  }
 }
 
 export default function AllIncomeCard({ className = "" }: { className?: string }) {
@@ -97,8 +82,9 @@ export default function AllIncomeCard({ className = "" }: { className?: string }
   useEffect(() => {
     if (linkedMonth) setMonth(linkedMonth)
   }, [linkedMonth, activeWorkspaceId])
+  // shown: the card instead of the pill. open: the workspace list.
+  const [shown, setShown] = useState(false)
   const [open, setOpen] = useState(false)
-  useEffect(() => setOpen(readOpenPreference()), [])
 
   // This card's arrows: move the page below too (if that workspace has the
   // month — before it existed, the page stays on its first month).
@@ -137,6 +123,21 @@ export default function AllIncomeCard({ className = "" }: { className?: string }
   const { summary, failed } = useAllIncomeSummary(ownerUid, month, enabled, refreshKey)
 
   if (!enabled || failed) return null
+  if (!shown) {
+    return (
+      <div className={className}>
+        <button
+          type="button"
+          onClick={() => setShown(true)}
+          aria-expanded={false}
+          className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card px-4 py-2 text-sm font-medium text-foreground"
+        >
+          All income
+          <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
+        </button>
+      </div>
+    )
+  }
   if (!summary || summary.month !== month) {
     return (
       <div className={`space-y-3 rounded-[22px] border border-card-border bg-card p-5 ${className}`} role="status" aria-live="polite">
@@ -165,10 +166,12 @@ export default function AllIncomeCard({ className = "" }: { className?: string }
     rows.length === 0 ? "No activity" : `${rows.length} workspace${rows.length === 1 ? "" : "s"}`
 
   function toggleOpen() {
-    setOpen((current) => {
-      writeOpenPreference(!current)
-      return !current
-    })
+    setOpen((current) => !current)
+  }
+
+  function hideCard() {
+    setOpen(false)
+    setShown(false)
   }
 
   return (
@@ -198,6 +201,14 @@ export default function AllIncomeCard({ className = "" }: { className?: string }
             className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
           >
             <ChevronRight className="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={hideCard}
+            aria-label="Close all income"
+            className="ml-1 rounded-full bg-muted p-1.5 text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-4" aria-hidden="true" />
           </button>
         </div>
       </div>

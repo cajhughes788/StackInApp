@@ -16,7 +16,7 @@ export type VoiceSourceField = (typeof VOICE_SOURCE_FIELDS)[number]
 // tipOut / tipIn: W-2 tip-outs and tips from others (shared/tipOuts.ts).
 // sales / covers: W-2 shift numbers for tip % (shared/restaurantNumbers.ts);
 // covers is a count, not money.
-export type VoiceAmountField = VoiceSourceField | "posTips" | "cashTips" | "tips" | "reportedCash" | "unreportedCash" | "tipOut" | "tipIn" | "sales" | "covers"
+export type VoiceAmountField = VoiceSourceField | "posTips" | "cashTips" | "tips" | "reportedCash" | "unreportedCash" | "tipOut" | "keptCharge" | "tipIn" | "sales" | "covers"
 
 export type VoiceAmountPlacement = {
   field: VoiceAmountField
@@ -119,6 +119,7 @@ export function voiceFieldsFor(visibility: EntryFormVisibility, tipsEnabled: boo
     if (visibility.showReportedCash) fields.push("reportedCash")
     if (visibility.showUnreportedCash) fields.push("personalCash")
     if (visibility.showTipOut) fields.push("tipOut")
+    if (visibility.showTipOut && visibility.tipOutFromKept) fields.push("keptCardTips")
     if (visibility.showTipIn) fields.push("tipIn")
     if (visibility.showSales) fields.push("sales")
     if (visibility.showCovers) fields.push("covers")
@@ -133,10 +134,11 @@ export function voiceFieldsFor(visibility: EntryFormVisibility, tipsEnabled: boo
 
 function optionLabel(placement: VoiceAmountPlacement, visibility: EntryFormVisibility): string {
   const { field, category } = placement
-  if (field === "tips") return "Card tips"
+  if (field === "tips") return "Total charge tips"
   if (field === "reportedCash") return "Reported cash"
   if (field === "unreportedCash") return "Personal cash"
   if (field === "tipOut") return "Tipped out"
+  if (field === "keptCharge") return "Charge tips you kept"
   if (field === "tipIn") return "Tips from others"
   if (field === "sales") return "Sales"
   if (field === "covers") return "Covers"
@@ -180,6 +182,7 @@ function placementFor(target: VoiceAmountTarget, category: IncomeCategory | null
   if (!fields.includes(target)) return null
   if (target === "cardTips") return { field: "tips", category: null }
   if (target === "personalCash") return { field: "unreportedCash", category: null }
+  if (target === "keptCardTips") return { field: "keptCharge", category: null }
   if (target === "reportedCash" || target === "posTips" || target === "cashTips" || target === "tipOut" || target === "tipIn" || target === "sales" || target === "covers") {
     return { field: target, category: null }
   }
@@ -286,6 +289,7 @@ export function planVoiceFill(result: VoiceEntryResult, ctx: VoiceFillContext): 
 function targetFor(field: VoiceAmountField): VoiceAmountTarget {
   if (field === "tips") return "cardTips"
   if (field === "unreportedCash") return "personalCash"
+  if (field === "keptCharge") return "keptCardTips"
   return field
 }
 
@@ -339,11 +343,12 @@ export function voiceCurrentFor(
 export function voiceHintsFor(visibility: EntryFormVisibility, tipsEnabled: boolean, positionTitles: string[] = []): string[] {
   const hints = new Set<string>(["tips", "hours", "today", "yesterday"])
   if (visibility.mode === "w2") {
-    if (visibility.showTips) hints.add("card tips").add("credit card tips")
+    if (visibility.showTips) hints.add("card tips").add("credit card tips").add("charge tips")
     if (visibility.showReportedCash) hints.add("reported cash").add("cash tips")
     if (visibility.showUnreportedCash) hints.add("personal cash")
     if (visibility.showInOutTimes) hints.add("clocked in").add("clocked out")
     if (visibility.showTipOut) hints.add("tipped out").add("tip out").add("busser")
+    if (visibility.showTipOut && visibility.tipOutFromKept) hints.add("kept")
     if (visibility.showTipIn) hints.add("tipped in").add("tip pool")
     if (visibility.showSales) hints.add("sales").add("sold").add("rang up")
     if (visibility.showCovers) hints.add("covers").add("guests")

@@ -50,6 +50,12 @@ function toPublicSubscriptionDoc(value: Record<string, unknown>): SubscriptionDo
     status: value.status as SubscriptionDoc["status"],
     createdAt: value.createdAt as number,
     updatedAt: value.updatedAt as number,
+    ...(value.billingSource === "stripe" || value.billingSource === "apple" || value.billingSource === "free"
+      ? { billingSource: value.billingSource }
+      : {}),
+    ...(typeof value.appleOriginalTransactionId === "string"
+      ? { appleOriginalTransactionId: value.appleOriginalTransactionId }
+      : {}),
     ...(typeof value.stripeCustomerId === "string"
       ? { stripeCustomerId: value.stripeCustomerId }
       : {}),

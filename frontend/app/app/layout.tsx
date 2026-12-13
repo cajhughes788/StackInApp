@@ -23,6 +23,8 @@ import { useAppBootstrap } from "@/hooks/useAppBootstrap"
 import { AppBootstrapProvider } from "@/contexts/app-bootstrap-context"
 import DeepLinkHandler from "@/components/deep-link-handler"
 import VoiceLaunchHandler from "@/components/voice-launch-handler"
+import TipSheetLinkHandler from "@/components/tip-sheet-link-handler"
+import KeepServersWarm from "@/components/keep-servers-warm"
 import AskFocusLayer from "@/components/ask-focus-layer"
 
 export default function AppLayout({
@@ -190,6 +192,8 @@ export default function AppLayout({
       <Toaster />
       <DeepLinkHandler />
       <VoiceLaunchHandler />
+      <TipSheetLinkHandler />
+      <KeepServersWarm />
       <AskFocusLayer />
       {shouldBlock ? <AppLoader label="Loading your workspace..." /> : children}
     </AppBootstrapProvider>

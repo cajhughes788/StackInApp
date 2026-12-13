@@ -22,6 +22,9 @@ export type W2FormVisibility = {
   showUnreportedCash: boolean
   // Tip-outs and tips from others (settings askTipOut / askTipIn).
   showTipOut: boolean
+  // The tip-out is worked out from "charge tips you kept" (tipOutRule
+  // basis "kept") instead of typed.
+  tipOutFromKept: boolean
   showTipIn: boolean
   // Restaurant numbers (settings askSales / askCovers).
   showSales: boolean
@@ -83,6 +86,7 @@ export function resolveW2FormVisibility(
     showReportedCash: isTipped && askReportedCash,
     showUnreportedCash: isTipped && askUnreportedCash,
     showTipOut: isTipped && (settings?.askTipOut ?? false),
+    tipOutFromKept: isTipped && (settings?.askTipOut ?? false) && settings?.tipOutRule?.basis === "kept",
     showTipIn: isTipped && (settings?.askTipIn ?? false),
     showSales: isTipped && (settings?.askSales ?? false),
     showCovers: isTipped && (settings?.askCovers ?? false),

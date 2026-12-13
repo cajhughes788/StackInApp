@@ -72,6 +72,30 @@ export async function requestAccountDeletionHandler(req: Request, res: Response)
             return;
         }
         const subscription = subSnap.data() as SubscriptionDoc;
+        // An App Store subscription can only be cancelled by the person, in
+        // Apple's settings (the app shows them how before this). The account
+        // stays until what they've paid for ends, then goes: on Apple's
+        // "expired" notice (routes/appleSubscription.ts) or by the daily
+        // job (scheduled/deleteScheduledAccounts.ts), whichever comes first.
+        if (subscription.billingSource === "apple" &&
+            ACTIVE_STATUSES.has(subscription.status) &&
+            typeof subscription.currentPeriodEnd === "number" &&
+            subscription.currentPeriodEnd > now) {
+            const scheduledDeletionAt = subscription.currentPeriodEnd;
+            await subRef.set({
+                pendingAccountDeletion: true,
+                scheduledDeletionAt,
+                deletionRequestedAt: now,
+                updatedAt: now,
+            }, { merge: true });
+            res.status(200).json({
+                ok: true,
+                deletedImmediately: false,
+                scheduledDeletionAt,
+                appleManaged: true,
+            });
+            return;
+        }
         const stripeSubscriptionId = subscription.stripeSubscriptionId;
         const stripe = getStripeClient();
         if (stripeSubscriptionId &&

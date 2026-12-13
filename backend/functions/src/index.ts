@@ -79,6 +79,9 @@ export {
   checkDuplicateExpense,
   // analyzeReceipt, // OCR_DISABLED — Textract removed from active paths. Code preserved in api.ts for future reactivation.
   createCheckoutSession,
+  appleSubscription,
+  appleNotifications,
+  createBillingPortalSession,
   getSubscription,
   getAppBootstrap,
   submitSupportReport,

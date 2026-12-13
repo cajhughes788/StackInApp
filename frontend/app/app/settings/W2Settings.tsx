@@ -420,7 +420,7 @@ export default function W2SettingsSection({ data, isInitialSetup = false, onChan
               </p>
 
               <div className="flex items-center justify-between">
-                <Label htmlFor="askCardTips">Credit card tips</Label>
+                <Label htmlFor="askCardTips">Total charge tips</Label>
                 <Switch id="askCardTips" checked={local.askCardTips ?? false} // FIX
          onCheckedChange={(v) => update("askCardTips", v, "immediate")}/>
               </div>
@@ -503,16 +503,22 @@ export default function W2SettingsSection({ data, isInitialSetup = false, onChan
                         setTipOutPercentText("");
                         return;
                     }
-                    update("tipOutRule", { basis: basis as "tips" | "sales", percent: local.tipOutRule?.percent ?? 0 }, "immediate");
+                    if (basis === "kept") {
+                        update("tipOutRule", { basis: "kept", percent: 0 }, "immediate");
+                        setTipOutPercentText("");
+                        return;
+                    }
+                    update("tipOutRule", { basis: basis as "tips" | "sales", percent: local.tipOutRule?.basis === "kept" ? 0 : local.tipOutRule?.percent ?? 0 }, "immediate");
                 }}>
                       <option value="none">No, I'll type it</option>
                       <option value="tips">A % of my tips</option>
                       {/* Needs the Sales box; kept while chosen so the picker never shows blank. */}
                       {(local.askSales || local.tipOutRule?.basis === "sales") && (<option value="sales">A % of my sales</option>)}
+                      <option value="kept">From the charge tips I kept</option>
                     </select>
                   </div>
 
-                  {local.tipOutRule && (<div className="flex items-center justify-between gap-4">
+                  {local.tipOutRule && local.tipOutRule.basis !== "kept" && (<div className="flex items-center justify-between gap-4">
                       <Label htmlFor="tipOutPercent" className="font-normal">
                         Percent
                       </Label>
@@ -531,7 +537,9 @@ export default function W2SettingsSection({ data, isInitialSetup = false, onChan
                     </div>)}
 
                   {local.tipOutRule && (<p className="text-xs text-muted-foreground">
-                      {local.tipOutRule.basis === "sales" && !local.askSales
+                      {local.tipOutRule.basis === "kept"
+                        ? "Each shift asks for your total charge tips and the charge tips you kept. Tipped out is the difference, worked out for you."
+                        : local.tipOutRule.basis === "sales" && !local.askSales
                         ? "Turn on Sales above so there's a sales amount to work from."
                         : (local.tipOutRule.percent ?? 0) > 0
                         ? `Each shift's tip-out starts at ${formatPercent(local.tipOutRule.percent)}% of your ${local.tipOutRule.basis === "sales" ? "sales" : "card and cash tips"}. You can always change it.`
@@ -549,6 +557,16 @@ export default function W2SettingsSection({ data, isInitialSetup = false, onChan
                   </p>
                 </div>
                 <Switch id="askTipIn" checked={local.askTipIn ?? false} onCheckedChange={(v) => update("askTipIn", v, "immediate")}/>
+              </div>
+
+              {/* Tip sheet (Add entry → receipt button, or the Safari Shortcut) */}
+              <div className="space-y-1.5">
+                <Label htmlFor="tipSheetName">Name on tip-out sheet</Label>
+                <Input id="tipSheetName" placeholder="Picked the first time you log a tip sheet" value={local.tipSheetName ?? ""} maxLength={120} onChange={(e) => update("tipSheetName", e.target.value.trim() === "" ? null : e.target.value, "deferred")}/>
+                <p className="text-xs text-muted-foreground">
+                  Your line on your restaurant&apos;s tip-out sheet, as it&apos;s printed
+                  (your name, or your employee number). A screenshot of the sheet then logs your shift for you.
+                </p>
               </div>
             </div>)}
         </CardContent>

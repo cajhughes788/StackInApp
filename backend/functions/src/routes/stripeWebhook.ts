@@ -6,6 +6,8 @@ import type { SubscriptionDoc } from "@shared/contracts/subscription";
 import { db } from "../admin";
 import { getTierFromStripePriceId } from "../billing/stripePlanMap";
 import { purgeUserData } from "../services/userDeletionService";
+import { closeLaunchDealIfFull } from "../billing/launchDeal";
+import { SLACK_SUPPORT_WEBHOOK_URL } from "../secrets";
 export const STRIPE_SECRET_KEY = defineSecret("STRIPE_SECRET_KEY");
 export const STRIPE_WEBHOOK_SECRET = defineSecret("STRIPE_WEBHOOK_SECRET");
 function getStripeClient(): Stripe {
@@ -81,6 +83,7 @@ async function upsertSubscriptionDoc(uid: string, subscription: Partial<Subscrip
         pendingCheckoutUrl: FieldValue.delete(),
         pendingCheckoutExpiresAt: FieldValue.delete(),
         pendingCheckoutTier: FieldValue.delete(),
+        pendingCheckoutPromoCode: FieldValue.delete(),
         ...(isPendingDeletion
             ? {
                 pendingAccountDeletion: true,
@@ -123,7 +126,15 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
                         : undefined,
                     cancelAtPeriodEnd: false,
                     currentPeriodEnd,
+                    billingSource: "stripe",
                 });
+                // A typed launch-deal code: close the deal if this was the
+                // last of the 50 (counted with Apple's, billing/launchDeal.ts).
+                if (session.discounts?.some((discount) => discount.promotion_code)) {
+                    await closeLaunchDealIfFull(stripe, SLACK_SUPPORT_WEBHOOK_URL.value()).catch((error) => {
+                        console.error("stripeWebhook: launch deal check failed", error instanceof Error ? error.message : error);
+                    });
+                }
                 break;
             }
             case "customer.subscription.updated":
@@ -165,6 +176,7 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
                     stripeSubscriptionId: subscription.id,
                     cancelAtPeriodEnd: subscription.cancel_at_period_end,
                     currentPeriodEnd: getStripeCancellationEffectiveAtMs(subscription),
+                    billingSource: "stripe",
                 });
                 break;
             }
