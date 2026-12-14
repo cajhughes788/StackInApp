@@ -157,6 +157,33 @@ function parseOccurredAt(value: string | undefined): string | null {
   return parsed.toISOString().slice(0, 10)
 }
 
+// Venmo writes "2026-11-09T06:16:59" with no zone, but it is UTC: Venmo's
+// own statement page shows that payment on Nov 8 (10:16 pm Pacific). Read
+// it as UTC and keep the day it was on the user's clock.
+function parseVenmoOccurredAt(value: string | undefined): string | null {
+  const trimmed = value?.trim() ?? ""
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+    return parseOccurredAt(value)
+  }
+  const parsed = new Date(`${trimmed}Z`)
+  if (Number.isNaN(parsed.getTime())) return null
+  const month = String(parsed.getMonth() + 1).padStart(2, "0")
+  const day = String(parsed.getDate()).padStart(2, "0")
+  return `${parsed.getFullYear()}-${month}-${day}`
+}
+
+// Requests and payments that never moved money: a Charge still waiting,
+// or one that was declined or cancelled.
+const VENMO_SKIPPED_STATUSES = new Set([
+  "pending",
+  "declined",
+  "cancelled",
+  "canceled",
+  "failed",
+  "expired",
+  "rejected",
+])
+
 function buildRowRecord(headers: string[], values: string[]): Record<string, string> {
   const record: Record<string, string> = {}
   const usedKeys = new Set<string>()
@@ -261,7 +288,8 @@ function expenseItemFromRow(source: ImportSource, row: ParsedCsvRow): ImportItem
 
 export function parseVenmoCsvToImportBatch(
   fileName: string,
-  text: string
+  text: string,
+  options: CsvImportOptions = {}
 ): CreateImportBatchInput {
   const rows = parseCsv(text)
   if (rows.length < 2) {
@@ -289,12 +317,20 @@ export function parseVenmoCsvToImportBatch(
   const fromIndex = findColumnIndex(headers, ["from"])
   const toIndex = findColumnIndex(headers, ["to"])
   const amountIndex = findColumnIndex(headers, ["amounttotal", "amount", "total"])
+  // Goods & services / business profile fee, listed as "- $2.38".
+  const feeIndex = findColumnIndex(headers, ["amountfee", "fee"])
   const idIndex = findColumnIndex(headers, ["id", "transactionid"])
 
   const items = dataRows
+    .filter((values) => {
+      const status = statusIndex >= 0 ? values[statusIndex]?.trim().toLowerCase() ?? "" : ""
+      return !VENMO_SKIPPED_STATUSES.has(status)
+    })
     .map((values) => {
       const amount = parseAmount(values[amountIndex])
-      const occurredAt = parseOccurredAt(values[datetimeIndex])
+      const reportedFee = feeIndex >= 0 ? parseAmount(values[feeIndex]) : null
+      const fee = reportedFee != null ? Math.abs(reportedFee) : null
+      const occurredAt = parseVenmoOccurredAt(values[datetimeIndex])
       const statusRaw = statusIndex >= 0 ? values[statusIndex]?.trim() ?? "" : ""
       const typeRaw = typeIndex >= 0 ? values[typeIndex]?.trim() ?? "" : ""
       const noteRaw = noteIndex >= 0 ? values[noteIndex]?.trim() ?? "" : ""
@@ -316,6 +352,9 @@ export function parseVenmoCsvToImportBatch(
         },
         occurredAt,
         amount,
+        // Only on money coming in, and only with "Track processing fees" on,
+        // like Square and Stripe.
+        fee: options.trackFees && amount != null && amount > 0 && fee != null && fee > 0 ? fee : null,
         description: noteRaw || typeRaw || "Venmo transaction",
         counterparty:
           amount != null && amount >= 0 ? fromRaw || toRaw || null : toRaw || fromRaw || null,
@@ -332,7 +371,10 @@ export function parseVenmoCsvToImportBatch(
         return []
       }
 
-      if (type.includes("transfer")) {
+      // Bank transfers, and the Venmo Credit Card's own rows: "Credit Card
+      // Payment" is the card bill (the purchases are the expenses) and
+      // "Credit Card Reward" is cash back, not earnings.
+      if (type.includes("transfer") || type.startsWith("credit card")) {
         return []
       }
 
@@ -531,7 +573,7 @@ export function parseImportCsvBySource(
 ): CreateImportBatchInput {
   switch (source) {
     case "venmo_csv":
-      return parseVenmoCsvToImportBatch(fileName, text)
+      return parseVenmoCsvToImportBatch(fileName, text, options)
     case "stripe_csv":
       return parseStripeCsvToImportBatch(fileName, text, options)
     case "square_csv":
