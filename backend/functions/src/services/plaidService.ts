@@ -992,6 +992,69 @@ export async function reconcileVenmoCashoutsWithImport(
   }
 }
 
+// A Venmo payment funded straight from a bank shows up twice: as the payment
+// on the Venmo statement and as a "VENMO" debit at the bank. The bank debit
+// usually posts the same day or a few days later.
+const VENMO_BANK_DEBIT_DAYS_BEFORE = 1
+const VENMO_BANK_DEBIT_DAYS_AFTER = 4
+
+function shiftIsoDate(date: string, days: number): string {
+  const shifted = new Date(`${date}T12:00:00Z`)
+  shifted.setUTCDate(shifted.getUTCDate() + days)
+  return shifted.toISOString().slice(0, 10)
+}
+
+// For a Venmo statement payment paid from a bank: the matching Venmo debit
+// from a linked bank, if one is still waiting in bank review or was already
+// saved as an expense there (dismissed ones aren't counted, so they don't
+// matter). Closest date first. Only looks, changes nothing: which side to keep
+// is the user's call. Each id is used once, so two same-amount payments don't
+// both point at one bank debit.
+export async function findBankVenmoPayments(
+  workspaceId: string,
+  payments: Array<{ key: string; date: string; amount: number }>
+): Promise<Map<string, { date: string; amount: number; status: "pending" | "saved" }>> {
+  const matches = new Map<string, { date: string; amount: number; status: "pending" | "saved" }>()
+  const usedIds = new Set<string>()
+  const byAmount = new Map<number, PlaidPendingTransactionType[]>()
+  for (const payment of payments) {
+    if (!byAmount.has(payment.amount)) {
+      const snap = await pendingTransactionsCol(workspaceId).where("amount", "==", payment.amount).limit(50).get()
+      byAmount.set(
+        payment.amount,
+        snap.docs
+          // One unreadable record shouldn't cost every other row its note.
+          .flatMap((doc) => {
+            const parsed = PlaidPendingTransactionSchema.safeParse(doc.data())
+            return parsed.success ? [parsed.data] : []
+          })
+          .filter(
+            (record) =>
+              record.direction === "expense" &&
+              /\bvenmo\b/i.test(`${record.merchantName ?? ""} ${record.rawName}`) &&
+              (record.status === "pending" || (record.status === "confirmed" && Boolean(record.committedExpenseId)))
+          )
+      )
+    }
+    const earliest = shiftIsoDate(payment.date, -VENMO_BANK_DEBIT_DAYS_BEFORE)
+    const latest = shiftIsoDate(payment.date, VENMO_BANK_DEBIT_DAYS_AFTER)
+    const match = (byAmount.get(payment.amount) ?? [])
+      .filter((record) => !usedIds.has(record.id) && record.date >= earliest && record.date <= latest)
+      .sort(
+        (a, b) =>
+          Math.abs(Date.parse(a.date) - Date.parse(payment.date)) - Math.abs(Date.parse(b.date) - Date.parse(payment.date))
+      )[0]
+    if (!match) continue
+    usedIds.add(match.id)
+    matches.set(payment.key, {
+      date: match.date,
+      amount: match.amount,
+      status: match.status === "pending" ? "pending" : "saved",
+    })
+  }
+  return matches
+}
+
 // Looks for the other half of a transfer: an opposite-direction transaction
 // of the same amount, on a different linked account, a few days apart — see
 // isPlaidTransferPair. When found, that transaction is dismissed too (unless

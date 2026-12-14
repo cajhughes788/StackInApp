@@ -123,8 +123,21 @@ export const ImportPayerMemorySchema = z.object({
   incomeCategory: IncomeCategorySchema.nullable().default(null),
 })
 
+// Set on a Venmo payment that was paid straight from a bank, when the linked
+// bank shows the same Venmo debit (findBankVenmoPayment in backend
+// plaidService): "pending" = still waiting in bank review, "saved" = already
+// confirmed as an expense there. Saving both counts the money twice.
+export const ImportBankMatchSchema = z.object({
+  date: z.string(),
+  amount: z.number(),
+  status: z.enum(["pending", "saved"]),
+})
+
 export const ImportBatchSchema = ImportBatchInputSchema.extend({
   bankCashoutOverlap: ImportBankCashoutOverlapSchema.optional(),
+  // Rows left out because the same Venmo transaction (by its ID) was already
+  // imported and is still waiting, sorted personal, or saved.
+  skippedAlreadyImported: z.number().int().nonnegative().optional(),
   id: z.string(),
   workspaceId: z.string(),
   itemCount: z.number().int().nonnegative(),
@@ -153,6 +166,7 @@ export const ImportItemSchema = ImportItemInputSchema.extend({
   committedExpenseId: z.string().optional(),
   payerKey: z.string().nullable().optional(),
   payerMemory: ImportPayerMemorySchema.nullable().optional(),
+  bankMatch: ImportBankMatchSchema.nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   version: z.number().int().positive(),

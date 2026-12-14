@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { Check, Upload, X } from "lucide-react"
+import { Check, Info, Loader2, Upload, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   Select,
   SelectContent,
@@ -34,6 +35,8 @@ import {
   type SupportedImportSource,
 } from "@/lib/imports/csvImportParsers"
 import type { CsvImportSource } from "@shared/importVisibility"
+import { API_ENDPOINTS } from "@/lib/api/core/endpoints"
+import { wakeServer } from "@/lib/api/core/wake"
 import {
   categoryLabels,
   draftSum,
@@ -74,6 +77,52 @@ const IMPORT_SOURCE_NAMES: Record<CsvImportSource, string> = {
   venmo_csv: "Venmo",
   square_csv: "Square",
   stripe_csv: "Stripe",
+}
+
+// Each step of an import runs on its own server, which sleeps after ~15 idle
+// minutes, and the first tap after that waited ~15 s (Dec 2026). Wake every
+// server the import uses as soon as the panel opens or Upload is tapped, so
+// they're up by the time a file is read and its rows are sorted.
+const IMPORT_SERVERS = [
+  API_ENDPOINTS.imports.batch.get,
+  API_ENDPOINTS.imports.batch.post,
+  API_ENDPOINTS.imports.items.get,
+  API_ENDPOINTS.imports.items.patch,
+  API_ENDPOINTS.entries.post,
+  API_ENDPOINTS.expenses.post,
+]
+
+function wakeImportServers(): void {
+  IMPORT_SERVERS.forEach((url) => wakeServer(url))
+}
+
+// The "i" next to the panel's description: where each file comes from.
+const IMPORT_HOW_TO: Record<CsvImportSource, { steps: string[]; note?: string }> = {
+  venmo_csv: {
+    steps: [
+      "Sign in at venmo.com (on a computer or your phone's browser).",
+      "Open Statements in the menu.",
+      "Pick a month, then tap Download CSV.",
+      "Come back here and upload that file.",
+    ],
+    note: "Venmo gives one month per file, so upload each month you need. Payments you've already imported are skipped.",
+  },
+  square_csv: {
+    steps: [
+      "Sign in to your Square Dashboard.",
+      "Open Transactions and pick the dates you want.",
+      "Choose Export, then Transactions CSV.",
+      "Come back here and upload that file.",
+    ],
+  },
+  stripe_csv: {
+    steps: [
+      "Sign in to your Stripe Dashboard.",
+      "Open Payments and filter to the dates you want.",
+      "Choose Export and download the CSV.",
+      "Come back here and upload that file.",
+    ],
+  },
 }
 
 // "Bring in a Venmo, Square or Stripe CSV"
@@ -277,6 +326,9 @@ export default function ImportSalesPanel({ sources, openRequest }: ImportSalesPa
     })
     return () => cancelAnimationFrame(frame)
   }, [expanded, openRequest])
+  useEffect(() => {
+    if (expanded) wakeImportServers()
+  }, [expanded])
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const stateSummaryRef = useRef<string | null>(null)
 
@@ -488,10 +540,20 @@ export default function ImportSalesPanel({ sources, openRequest }: ImportSalesPa
       const createdItems =
         useImportsStore.getState().byWorkspaceId[activeWorkspaceId]?.itemsByBatchId?.[batch.id] ?? []
       const sortedCount = createdItems.filter(isSortedAsPersonal).length
+      const importedCount = batch.itemCount ?? payload.items.length
+      const skippedCount = batch.skippedAlreadyImported ?? 0
       setMessage(
-        sortedCount > 0
-          ? `Imported ${payload.items.length} transactions for review. ${sortedCount} from people you always treat as personal ${sortedCount === 1 ? "was" : "were"} sorted as personal.`
-          : `Imported ${payload.items.length} transactions for review.`
+        [
+          `Imported ${importedCount} ${importedCount === 1 ? "transaction" : "transactions"} for review.`,
+          skippedCount > 0
+            ? `Skipped ${skippedCount} you already imported.`
+            : null,
+          sortedCount > 0
+            ? `${sortedCount} from people you always treat as personal ${sortedCount === 1 ? "was" : "were"} sorted as personal.`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" ")
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to import this CSV.")
@@ -943,9 +1005,35 @@ export default function ImportSalesPanel({ sources, openRequest }: ImportSalesPa
       </button>
       {expanded ? (
       <div className="mt-3 space-y-4">
-        <p className="text-sm text-muted-foreground">
-          {describeImportSources(sources)}. You review everything before it&apos;s saved.
-        </p>
+        <div className="flex items-start gap-1.5">
+          <p className="text-sm text-muted-foreground">
+            {describeImportSources(sources)}. You review everything before it&apos;s saved.
+          </p>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="-mt-0.5 shrink-0 rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                aria-label={`How to get your ${IMPORT_SOURCE_NAMES[selectedSource as CsvImportSource]} CSV`}
+              >
+                <Info className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-72 space-y-2 text-sm">
+              <p className="font-medium">
+                Getting your {IMPORT_SOURCE_NAMES[selectedSource as CsvImportSource]} CSV
+              </p>
+              <ol className="list-decimal space-y-1 pl-4 text-muted-foreground">
+                {IMPORT_HOW_TO[selectedSource as CsvImportSource].steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+              {IMPORT_HOW_TO[selectedSource as CsvImportSource].note ? (
+                <p className="text-xs text-muted-foreground">{IMPORT_HOW_TO[selectedSource as CsvImportSource].note}</p>
+              ) : null}
+            </PopoverContent>
+          </Popover>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <input
             ref={fileInputRef}
@@ -973,7 +1061,10 @@ export default function ImportSalesPanel({ sources, openRequest }: ImportSalesPa
           </Select>
           <Button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              wakeImportServers()
+              fileInputRef.current?.click()
+            }}
             disabled={uploading}
           >
             <Upload className="h-4 w-4" />
@@ -1138,6 +1229,22 @@ export default function ImportSalesPanel({ sources, openRequest }: ImportSalesPa
                           A matching {item.kind === "expense" ? "expense" : "entry"} already exists for this date and amount.
                         </span>
                       </div>
+                    ) : null}
+                    {item.bankMatch ? (
+                      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                        <Badge variant="outline">Also in your bank</Badge>
+                        <span>
+                          {item.bankMatch.status === "saved"
+                            ? `Your bank's ${formatCurrency(item.bankMatch.amount)} Venmo payment on ${formatOccurredAt(item.bankMatch.date)} is already saved as an expense. Saving this too counts it twice, so mark this one Personal.`
+                            : `Your bank shows this ${formatCurrency(item.bankMatch.amount)} Venmo payment on ${formatOccurredAt(item.bankMatch.date)}, waiting in bank review. Save it in only one place.`}
+                        </span>
+                      </div>
+                    ) : null}
+                    {workingItemId === item.id ? (
+                      <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground" role="status">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        Saving…
+                      </p>
                     ) : null}
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1">

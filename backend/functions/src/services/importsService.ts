@@ -1,12 +1,13 @@
 import { z } from "zod"
 
 import { db } from "../admin"
-import { reconcileVenmoCashoutsWithImport } from "./plaidService"
+import { findBankVenmoPayments, reconcileVenmoCashoutsWithImport } from "./plaidService"
 import { readPayerMemories, recordPayerDecision } from "./payerMemoryService"
 import { isAppPayerSource, normalizeAppPayerKey } from "@shared/plaidClassification"
 import { payerMemoryEffect } from "@shared/payerMemory"
 import {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
 } from "../lib/httpErrors"
@@ -229,12 +230,35 @@ export async function createImportBatch(
 
   const nowIso = new Date().toISOString()
   const batchRef = db.collection(`workspaces/${workspaceId}/importBatches`).doc()
-  const items = await applyPayerMemoryToItems(
+  const isVenmo = parsed.data.batch.source === "venmo_csv"
+
+  // The same Venmo payment comes in again when a file is uploaded twice or
+  // two downloads cover the same days: leave out the ones already handled.
+  let inputItems = parsed.data.items
+  let skippedAlreadyImported = 0
+  if (isVenmo) {
+    const handled = await findHandledVenmoIds(workspaceId, inputItems.map(venmoIdOf))
+    if (handled.size > 0) {
+      inputItems = inputItems.filter((item) => {
+        const id = venmoIdOf(item)
+        return !id || !handled.has(id)
+      })
+      skippedAlreadyImported = parsed.data.items.length - inputItems.length
+      if (inputItems.length === 0) {
+        throw new ConflictError(
+          "Everything in this file was already imported, so there's nothing new to review."
+        )
+      }
+    }
+  }
+
+  let items = await applyPayerMemoryToItems(
     workspaceId,
-    parsed.data.items.map((item) =>
+    inputItems.map((item) =>
       normalizeImportItem(workspaceId, batchRef.id, batchRef.collection("items").doc().id, item, nowIso)
     )
   )
+  if (isVenmo) items = await markBankFundedVenmoPayments(workspaceId, items)
   const summary = summarizeBatch(items)
 
   const batch = ImportBatchSchema.parse({
@@ -246,6 +270,7 @@ export async function createImportBatch(
     notes: parsed.data.batch.notes,
     status: parsed.data.batch.status ?? resolveBatchStatus(summary),
     ...summary,
+    ...(skippedAlreadyImported > 0 ? { skippedAlreadyImported } : {}),
     createdAt: nowIso,
     updatedAt: nowIso,
   })
@@ -261,6 +286,82 @@ export async function createImportBatch(
     return { batch: await reconcileBankVenmoCashouts(workspaceId, batchRef, batch, items), items }
   }
   return { batch, items }
+}
+
+// Venmo's own ID for a statement row (csvImportParsers keeps it as
+// rawRow.externalId).
+function venmoIdOf(item: { rawRow?: Record<string, unknown> }): string | null {
+  const id = item.rawRow?.externalId
+  return typeof id === "string" && id.trim() ? id.trim() : null
+}
+
+// Which of these Venmo IDs were already imported and still count: waiting for
+// review, sorted personal, or saved. A saved one whose entry or expense was
+// later deleted doesn't count, so the payment can be brought back.
+async function findHandledVenmoIds(workspaceId: string, ids: Array<string | null>): Promise<Set<string>> {
+  const wanted = new Set(ids.filter((id): id is string => Boolean(id)))
+  const handled = new Set<string>()
+  if (wanted.size === 0) return handled
+
+  const batchesSnap = await db
+    .collection(`workspaces/${workspaceId}/importBatches`)
+    .where("source", "==", "venmo_csv")
+    .get()
+  const itemSnaps = await Promise.all(batchesSnap.docs.map((doc) => doc.ref.collection("items").get()))
+
+  const savedChecks: Array<{ id: string; ref: FirebaseFirestore.DocumentReference }> = []
+  for (const snap of itemSnaps) {
+    for (const doc of snap.docs) {
+      const data = doc.data() as Partial<ImportItem>
+      const id = venmoIdOf(data)
+      if (!id || !wanted.has(id) || handled.has(id)) continue
+      if (data.status === "committed") {
+        if (data.committedEntryId) {
+          savedChecks.push({ id, ref: db.doc(`workspaces/${workspaceId}/entries/${data.committedEntryId}`) })
+        } else if (data.committedExpenseId) {
+          savedChecks.push({ id, ref: db.doc(`workspaces/${workspaceId}/expenses/${data.committedExpenseId}`) })
+        }
+        continue
+      }
+      handled.add(id)
+    }
+  }
+
+  if (savedChecks.length > 0) {
+    const docs = await db.getAll(...savedChecks.map((check) => check.ref))
+    docs.forEach((doc, index) => {
+      if (doc.exists) handled.add(savedChecks[index].id)
+    })
+  }
+  return handled
+}
+
+// A Venmo payment paid straight from a bank or card ("Funding Source" isn't
+// the Venmo balance) can also arrive from that linked bank. Note the bank's
+// copy on the row so the user saves it once. Best-effort: on failure the
+// import goes ahead without the notes.
+async function markBankFundedVenmoPayments(workspaceId: string, items: ImportItem[]): Promise<ImportItem[]> {
+  const candidates = items.filter((item) => {
+    if (item.kind !== "expense" || item.status !== "pending" || !item.occurredAt || !item.amount) return false
+    const funding = String(item.rawRow?.["Funding Source"] ?? "").trim()
+    return funding !== "" && !/venmo balance/i.test(funding)
+  })
+  if (candidates.length === 0) return items
+  try {
+    const matches = await findBankVenmoPayments(
+      workspaceId,
+      candidates.map((item) => ({
+        key: item.id,
+        date: (item.occurredAt as string).slice(0, 10),
+        amount: Math.abs(item.amount as number),
+      }))
+    )
+    if (matches.size === 0) return items
+    return items.map((item) => (matches.has(item.id) ? { ...item, bankMatch: matches.get(item.id) } : item))
+  } catch (error) {
+    console.error("importsService.markBankFundedVenmoPayments: bank lookup failed", error)
+    return items
+  }
 }
 
 // A Venmo statement and a linked bank both see Venmo money — the statement
