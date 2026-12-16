@@ -40,44 +40,70 @@ function reportStorageFailure(step: string, key: string | null, err: unknown) {
 // ------------------------------------------------------------
 // Encryption Key
 // ------------------------------------------------------------
-async function getEncryptionKey(): Promise<string> {
-    trace("Retrieving encryption key...");
-    const { value } = await Preferences.get({ key: "db_key" });
-    if (value)
-        return value;
-    const newKey = crypto.randomUUID();
-    await Preferences.set({ key: "db_key", value: newKey });
-    trace("Created new encryption key");
-    return newKey;
+// The cache is a SQLCipher database. Its passphrase lives only in the iPhone
+// Keychain (the SQLite plugin's setEncryptionSecret), which is readable only
+// while the phone is unlocked and isn't in unencrypted backups. Older builds
+// also kept a plain copy in Preferences ("db_key"), which sits in the app's
+// settings file next to the database, so a backup held both. That copy is no
+// longer written, and it's removed once the Keychain is known to hold the key.
+const LEGACY_KEY = "db_key";
+
+function newEncryptionKey(): string {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+async function removeLegacyKeyCopy(): Promise<void> {
+    try {
+        await Preferences.remove({ key: LEGACY_KEY });
+    }
+    catch (err) {
+        reportStorageFailure("remove_legacy_key", null, err);
+    }
+}
+
 async function ensureEncryptionSecret(): Promise<void> {
     if (encryptionReadyPromise) {
         return encryptionReadyPromise;
     }
     encryptionReadyPromise = (async () => {
-        const key = await getEncryptionKey();
         try {
             const secretState = await sqlite.isSecretStored();
             if (secretState.result) {
                 trace("Encryption secret already stored");
+                await removeLegacyKeyCopy();
                 return;
             }
         }
         catch (err) {
             trace("Unable to check encryption secret state, proceeding to set it");
         }
+        // Not in the Keychain yet: reuse an older build's key if there is
+        // one (its database was made with it), else make a new one.
+        const { value: legacyKey } = await Preferences.get({ key: LEGACY_KEY });
+        const key = legacyKey || newEncryptionKey();
         try {
             await sqlite.setEncryptionSecret(key);
             trace("Encryption secret initialized");
         }
         catch (err: any) {
             const message = err?.message ?? String(err ?? "");
-            if (message.toLowerCase().includes("already") ||
-                message.toLowerCase().includes("passphrase")) {
-                trace("Encryption secret already configured");
-                return;
+            if (!(message.toLowerCase().includes("already") ||
+                message.toLowerCase().includes("passphrase"))) {
+                throw err;
             }
-            throw err;
+            trace("Encryption secret already configured");
+        }
+        // Drop the old copy only once the Keychain is confirmed to hold the
+        // key; if storing it failed, the copy is the only way to open the cache.
+        try {
+            if ((await sqlite.isSecretStored()).result) {
+                await removeLegacyKeyCopy();
+            }
+        }
+        catch {
+            // Keep the copy and try again on the next launch.
         }
     })().finally(() => {
         encryptionReadyPromise = null;
